@@ -709,28 +709,48 @@ final class Templates {
     ///
     /// Includes API-spec cases, an `unhandled` catch-all, and the required
     /// `decode(statusCode:data:decoder:)` and `unhandled(_:)` methods.
-    func errorEnum(name: String, cases: [ErrorEnumCase]) -> String {
+    ///
+    /// With a `codeProperty`, the body's code is read from it first: a case
+    /// with known codes decodes only those, and the fallback keeps the code.
+    func errorEnum(name: String, cases: [ErrorEnumCase], codeProperty: String?) -> String {
         var caseDecls = cases.map { errorCase($0) }
         caseDecls.append("case unhandled(any Swift.Error)")
 
-        var decodeBody = cases.map { errorDecodeCase($0) }
+        let readsCode = codeProperty != nil
+        var decodeBody = cases.map { errorDecodeCase($0, matchesCode: readsCode) }
         // If there's no `default` case from the spec, add a fallback that wraps
-        // the undocumented status code as an unhandled error.
-        if !cases.contains(where: { $0.isDefault }) {
-            decodeBody.append("default: return .unhandled(APIError.unacceptableStatusCode(statusCode))")
+        // the undocumented response as an unhandled error.
+        let hasFallback = !cases.contains(where: { $0.isDefault })
+        if hasFallback {
+            let code = readsCode ? ", code: code" : ""
+            decodeBody.append("default: return .unhandled(APIError.unacceptableStatusCode(statusCode\(code)))")
         }
 
-        let decodeSwitchContents = decodeBody.joined(separator: "\n")
+        var decodeStatements: [String] = []
+        if let codeProperty, hasFallback || cases.contains(where: { $0.codes != nil }) {
+            decodeStatements.append("let code = APIError.responseCode(in: data, property: \(stringLiteral(codeProperty)))")
+        }
+        decodeStatements.append("""
+        switch statusCode {
+        \(decodeBody.joined(separator: "\n"))
+        }
+        """)
 
         let decodeMethod = """
         \(access)static func decode(statusCode: Int, data: Data, decoder: JSONDecoder) throws -> Self {
-            switch statusCode {
-        \(decodeSwitchContents.indented)
-            }
+        \(decodeStatements.joined(separator: "\n").indented)
         }
         """
 
-        let underlyingError = """
+        // With no documented cases, `unhandled` is the only one: a `default`
+        // would never run.
+        let underlyingError = cases.isEmpty ? """
+        \(access)var underlyingError: (any Swift.Error)? {
+            switch self {
+            case .unhandled(let error): return error
+            }
+        }
+        """ : """
         \(access)var underlyingError: (any Swift.Error)? {
             switch self {
             case .unhandled(let error): return error
@@ -785,8 +805,12 @@ final class Templates {
         return nil
     }
 
-    private func errorDecodeCase(_ c: ErrorEnumCase) -> String {
+    private func errorDecodeCase(_ c: ErrorEnumCase, matchesCode: Bool) -> String {
         let decode = c.bodyType.map { "try decoder.decode(\($0).self, from: data)" }
+        var condition = ""
+        if matchesCode, let codes = c.codes {
+            condition = " where " + codes.map { "code == \(stringLiteral($0))" }.joined(separator: " || ")
+        }
 
         if c.isDefault {
             let body = decode.map { ", \($0)" } ?? ""
@@ -795,13 +819,20 @@ final class Templates {
         if c.isRange {
             let range = rangePattern(for: c.name)
             let body = decode.map { ", \($0)" } ?? ""
-            return "case \(range): return .\(c.name)(statusCode: statusCode\(body))"
+            return "case \(range)\(condition): return .\(c.name)(statusCode: statusCode\(body))"
         }
         if let statusCode = c.statusCode {
             let body = decode.map { "(\($0))" } ?? ""
-            return "case \(statusCode): return .\(c.name)\(body)"
+            return "case \(statusCode)\(condition): return .\(c.name)\(body)"
         }
         return ""
+    }
+
+    private func stringLiteral(_ value: String) -> String {
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
     }
 
     private func rangePattern(for caseName: String) -> String {

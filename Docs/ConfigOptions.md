@@ -90,6 +90,7 @@ Below you can find the complete documentation for all available options.
   - [imports](#pathsimports)
   - [overriddenResponses](#pathsoverriddenresponses)
   - [overriddenBodyTypes](#pathsoverriddenbodytypes)
+  - [errorCodeProperty](#pathserrorcodeproperty)
   - [inlineSimpleRequests](#pathsinlinesimplerequests)
   - [inlineSimpleQueryParameters](#pathsinlinesimplequeryparameters)
   - [simpleQueryParametersThreshold](#pathssimplequeryparametersthreshold)
@@ -904,6 +905,27 @@ For example:
 paths:
   overriddenBodyTypes:
     application/octocat-stream: String
+```
+
+<br/>
+
+## paths.errorCodeProperty
+
+**Type:** String<br />
+**Default:** `nil`
+
+The property of an error response body that holds its machine-readable code, such as `code`.
+
+When set, a documented error response is decoded only from a body whose code it declares:
+a `const` or `enum` on that property of its schema, or of each schema of a `oneOf` or `anyOf`.
+A schema that doesn't pin the property accepts any body, as without this option.
+Any other error response, at a documented status or not, becomes
+`unhandled(APIError.unacceptableStatusCode(_:code:))` with the code it carried, and every
+operation gets an error type, so that code is kept for operations that document no errors too.
+
+```yaml
+paths:
+  errorCodeProperty: code
 ```
 
 <br/>

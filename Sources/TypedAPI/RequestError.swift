@@ -36,7 +36,7 @@ extension RequestError {
     }
 
     /// Recovers the status code from an ``unhandled`` error that wraps
-    /// ``APIError/unacceptableStatusCode(_:)``. Generated conformances override
+    /// ``APIError/unacceptableStatusCode(_:code:)``. Generated conformances override
     /// this to return the documented status code for each case.
     public var statusCode: Int? {
         (underlyingError as? APIError)?.statusCode
@@ -46,7 +46,7 @@ extension RequestError {
 /// Default error type for requests without documented error responses.
 ///
 /// Used as the default `Failure` type on ``Request`` when no error enum
-/// is generated. Non-2xx responses throw ``APIError/unacceptableStatusCode(_:)``
+/// is generated. Non-2xx responses throw ``APIError/unacceptableStatusCode(_:code:)``
 /// wrapped in ``unhandled(_:)``.
 public enum DefaultRequestError: RequestError {
     case unhandled(any Error)
