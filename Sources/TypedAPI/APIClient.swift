@@ -358,21 +358,44 @@ public actor APIClient {
 
 /// Represents an error encountered by the client.
 public enum APIError: Error, LocalizedError {
-    case unacceptableStatusCode(Int)
+    /// A response the request doesn't document: its status, or (with
+    /// `paths.errorCodeProperty`) a body whose code no documented response at
+    /// that status declares. `code` is the code the body carried, read from
+    /// that property, or `nil` when there's no such property or it's absent.
+    case unacceptableStatusCode(Int, code: String? = nil)
 
     /// The HTTP status code that triggered the error, if applicable.
     public var statusCode: Int? {
         switch self {
-        case .unacceptableStatusCode(let statusCode): return statusCode
+        case .unacceptableStatusCode(let statusCode, _): return statusCode
+        }
+    }
+
+    /// The machine-readable code the response body carried, if it was read.
+    public var code: String? {
+        switch self {
+        case .unacceptableStatusCode(_, let code): return code
         }
     }
 
     /// Returns the debug description.
     public var errorDescription: String? {
         switch self {
-        case .unacceptableStatusCode(let statusCode):
+        case .unacceptableStatusCode(let statusCode, let code?):
+            return "Response status code was unacceptable: \(statusCode) (\(code))."
+        case .unacceptableStatusCode(let statusCode, nil):
             return "Response status code was unacceptable: \(statusCode)."
         }
+    }
+
+    /// Reads the string at `property` of a JSON object response body: the code
+    /// generated error types match documented error responses on. `nil` when
+    /// the body isn't a JSON object or has no string there.
+    public static func responseCode(in data: Data, property: String) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        return object[property] as? String
     }
 }
 
