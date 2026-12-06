@@ -742,7 +742,15 @@ final class Templates {
         }
         """
 
-        let underlyingError = """
+        // With no documented cases, `unhandled` is the only one: a `default`
+        // would never run.
+        let underlyingError = cases.isEmpty ? """
+        \(access)var underlyingError: (any Swift.Error)? {
+            switch self {
+            case .unhandled(let error): return error
+            }
+        }
+        """ : """
         \(access)var underlyingError: (any Swift.Error)? {
             switch self {
             case .unhandled(let error): return error

@@ -148,6 +148,18 @@ final class ErrorCodeTests: XCTestCase {
         """##)
     }
 
+    func testAnOperationWithoutDocumentedErrorsGetsAnErrorTypeWithoutDeadCode() throws {
+        let options = try GenerateOptions(data: nil) {
+            $0.module = "ErrorCodes"
+            $0.paths.includeResponseHeaders = false
+            $0.paths.errorCodeProperty = "code"
+        }
+        let list = try XCTUnwrap(generate(spec, options: options).paths.files.first { $0.contents.contains("listTeams") })
+        XCTAssertTrue(list.contents.contains("Request<[String], GetError>"))
+        XCTAssertTrue(list.contents.contains("case .unhandled(let error): return error\n"))
+        XCTAssertFalse(list.contents.contains("default: return nil"), "A default after the only case never runs")
+    }
+
     func testWithoutTheOptionAnyBodyAtADocumentedStatusIsDecoded() throws {
         let options = try GenerateOptions(data: nil) {
             $0.module = "ErrorCodes"
