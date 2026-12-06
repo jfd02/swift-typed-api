@@ -544,17 +544,20 @@ extension Generator {
         let methodName = style == .operations ? makePropertyName(task.operationId).rawValue : task.method
         let prefix = needsTypedAPIPrefix(for: task.path) ? "TypedAPI." : ""
 
-        let errorType = typedResponse.errorCases.isEmpty ? "DefaultRequestError" : typedResponse.errorEnumName
+        // With `errorCodeProperty`, an operation that documents no errors still
+        // gets an error type of its own, so the code of whatever it answers with
+        // is kept.
+        let hasErrorEnum = !typedResponse.errorCases.isEmpty || options.paths.errorCodeProperty != nil
+        let errorType = hasErrorEnum ? typedResponse.errorEnumName : "DefaultRequestError"
         let returnType = "\(prefix)Request<\(response.type), \(errorType)>"
         output += templates.methodOrProperty(name: methodName, parameters: parameters, returning: returnType, contents: contents, isStatic: style == .operations)
 
-        // Generate the error enum if there are error cases
-        if !typedResponse.errorCases.isEmpty {
+        if hasErrorEnum {
             let errorEnumName = typedResponse.errorEnumName
             if !nestedTypeNames.contains(TypeName(errorEnumName)) {
                 nestedTypeNames.insert(TypeName(errorEnumName))
                 output += "\n\n"
-                output += templates.errorEnum(name: errorEnumName, cases: typedResponse.errorCases)
+                output += templates.errorEnum(name: errorEnumName, cases: typedResponse.errorCases, codeProperty: options.paths.errorCodeProperty)
             }
         }
 
@@ -834,8 +837,61 @@ extension Generator {
             bodyType: bodyType,
             isDefault: isDefault,
             isRange: isRange,
-            nested: nested
+            nested: nested,
+            codes: bodyType == nil ? nil : errorCodes(for: response.content)
         )
+    }
+
+    /// The codes an error response's JSON body can carry in
+    /// `paths.errorCodeProperty`, read from its schema, or `nil` when the
+    /// option is off or the schema leaves any code possible.
+    private func errorCodes(for content: OpenAPI.Content.Map) -> [String]? {
+        guard let property = options.paths.errorCodeProperty,
+              let json = content.first(where: { $0.key.typeAndSubtype == OpenAPI.ContentType.json.typeAndSubtype })?.value,
+              let schema = json.schema else {
+            return nil
+        }
+        switch schema {
+        case .a(let reference): return errorCodes(in: JSONSchema.reference(reference.jsonReference), property: property)
+        case .b(let value): return errorCodes(in: value, property: property)
+        }
+    }
+
+    /// The values `schema` allows in `property`: its `const` or `enum`, or,
+    /// for a `oneOf` or `anyOf`, those of all its schemas. `nil` when any of
+    /// them doesn't pin the property.
+    private func errorCodes(in schema: JSONSchema, property: String) -> [String]? {
+        switch schema.value {
+        case .reference(let reference, _):
+            return componentSchema(for: reference).flatMap { errorCodes(in: $0, property: property) }
+        case .object(_, let details):
+            return details.properties[property].flatMap(allowedStrings)
+        case .one(let schemas, _), .any(let schemas, _):
+            var codes: [String] = []
+            for schema in schemas {
+                guard let schemaCodes = errorCodes(in: schema, property: property) else { return nil }
+                codes += schemaCodes.filter { !codes.contains($0) }
+            }
+            return codes.isEmpty ? nil : codes
+        default:
+            return nil
+        }
+    }
+
+    private func allowedStrings(in schema: JSONSchema) -> [String]? {
+        switch schema.value {
+        case .reference(let reference, _):
+            return componentSchema(for: reference).flatMap(allowedStrings)
+        case .string(let info, _):
+            let values = (info.allowedValues ?? []).compactMap { $0.value as? String }
+            return values.isEmpty ? nil : values
+        default:
+            return nil
+        }
+    }
+
+    private func componentSchema(for reference: JSONReference<JSONSchema>) -> JSONSchema? {
+        OpenAPI.ComponentKey(rawValue: reference.name ?? "").flatMap { spec.components.schemas[$0] }
     }
 
     private func resolveResponse(_ responseRef: Either<OpenAPI.Reference<OpenAPI.Response>, OpenAPI.Response>) throws -> OpenAPI.Response {

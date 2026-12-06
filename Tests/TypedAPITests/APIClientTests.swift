@@ -87,7 +87,7 @@ final class APIClientTests: XCTestCase {
             XCTFail("Expected a typed error to be thrown")
         } catch let error as PetError {
             guard let underlying = error.underlyingError as? APIError,
-                  case .unacceptableStatusCode(let code) = underlying else {
+                  case .unacceptableStatusCode(let code, _) = underlying else {
                 return XCTFail("Expected .unhandled(APIError), got \(error)")
             }
             XCTAssertEqual(code, 500)
@@ -135,7 +135,7 @@ final class APIClientTests: XCTestCase {
             XCTFail("Expected an error to be thrown")
         } catch let error as DefaultRequestError {
             guard let underlying = error.underlyingError as? APIError,
-                  case .unacceptableStatusCode(let code) = underlying else {
+                  case .unacceptableStatusCode(let code, _) = underlying else {
                 return XCTFail("Expected .unhandled(APIError), got \(error)")
             }
             XCTAssertEqual(code, 503)

@@ -307,13 +307,17 @@ struct ErrorEnumCase {
     let isDefault: Bool     // true for the `default` response
     let isRange: Bool       // true for range responses like 4XX
     var nested: Declaration?
+    /// The codes, in `paths.errorCodeProperty`, of the bodies this case decodes,
+    /// or `nil` to decode any body at its status.
+    let codes: [String]?
 
-    init(name: String, statusCode: Int? = nil, bodyType: String? = nil, isDefault: Bool = false, isRange: Bool = false, nested: Declaration? = nil) {
+    init(name: String, statusCode: Int? = nil, bodyType: String? = nil, isDefault: Bool = false, isRange: Bool = false, nested: Declaration? = nil, codes: [String]? = nil) {
         self.name = name
         self.statusCode = statusCode
         self.bodyType = bodyType
         self.isDefault = isDefault
         self.isRange = isRange
         self.nested = nested
+        self.codes = codes
     }
 }

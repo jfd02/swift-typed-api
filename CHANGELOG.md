@@ -4,6 +4,8 @@ This project is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). I
 
 ## Unreleased
 
+- **Error codes.** New `paths.errorCodeProperty` option (default `nil`) names the property of an error body that holds its machine-readable code, such as `code`. When set, a documented error response decodes only a body whose code its schema pins (a `const` or `enum` on that property, or on each schema of a `oneOf`/`anyOf`), so one error is no longer decoded as another of the same shape, and a code a union doesn't list no longer fails to decode. Any other error response becomes `unhandled(APIError.unacceptableStatusCode(_:code:))` with the code it carried, and every operation gets its own error type so that the code is kept for operations without documented errors too. `APIError.unacceptableStatusCode` gains a `code` (defaulting to `nil`, so existing call sites compile), exposed as `APIError.code`. Generated output is unchanged when the option is off.
+
 - **Open enum name collisions.** If an enum already declares `unknown`, the generated fallback uses `unknownValue` (with a numeric suffix when needed), preserving the documented cases and producing compilable Swift.
 
 - **Required and nullable fields.** Required nullable properties now reject missing keys and encode `nil` as `null`. Optional non-nullable properties reject explicit `null`, including properties with defaults. Nullable array elements and dictionary values retain their optional Swift types.

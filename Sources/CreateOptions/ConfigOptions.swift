@@ -648,6 +648,21 @@ public struct ConfigOptions: ParsableConfiguration {
         /// ```
         @Option public var overriddenBodyTypes: [String: String] = [:]
 
+        /// The property of an error response body that holds its machine-readable code, such as `code`.
+        ///
+        /// When set, a documented error response is decoded only from a body whose code it declares:
+        /// a `const` or `enum` on that property of its schema, or of each schema of a `oneOf` or `anyOf`.
+        /// A schema that doesn't pin the property accepts any body, as without this option.
+        /// Any other error response, at a documented status or not, becomes
+        /// `unhandled(APIError.unacceptableStatusCode(_:code:))` with the code it carried, and every
+        /// operation gets an error type, so that code is kept for operations that document no errors too.
+        ///
+        /// ```yaml
+        /// paths:
+        ///   errorCodeProperty: code
+        /// ```
+        @Option public var errorCodeProperty: String? = nil
+
         /// Inline simple requests, like the ones with a single parameter
         @Option public var inlineSimpleRequests: Bool = true
 

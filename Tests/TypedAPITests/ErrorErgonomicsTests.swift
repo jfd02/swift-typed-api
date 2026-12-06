@@ -24,6 +24,23 @@ final class ErrorErgonomicsTests: XCTestCase {
         XCTAssertEqual("\(error)", "Response status code was unacceptable: 503.")
     }
 
+    func testAPIErrorKeepsTheResponseCode() {
+        let error = APIError.unacceptableStatusCode(403, code: "not_a_member")
+        XCTAssertEqual(error.statusCode, 403)
+        XCTAssertEqual(error.code, "not_a_member")
+        XCTAssertEqual(error.errorDescription, "Response status code was unacceptable: 403 (not_a_member).")
+        XCTAssertNil(APIError.unacceptableStatusCode(503).code)
+    }
+
+    func testResponseCodeReadsAStringFromAJSONObjectBody() {
+        XCTAssertEqual(APIError.responseCode(in: Data(#"{"code":"gone","message":"m"}"#.utf8), property: "code"), "gone")
+        XCTAssertNil(APIError.responseCode(in: Data(#"{"error":"gone"}"#.utf8), property: "code"))
+        XCTAssertNil(APIError.responseCode(in: Data(#"{"code":404}"#.utf8), property: "code"))
+        XCTAssertNil(APIError.responseCode(in: Data(#"["code"]"#.utf8), property: "code"))
+        XCTAssertNil(APIError.responseCode(in: Data("<html></html>".utf8), property: "code"))
+        XCTAssertNil(APIError.responseCode(in: Data(), property: "code"))
+    }
+
     func testDefaultRequestErrorExposesUnderlyingError() {
         let error = DefaultRequestError.unhandled(APIError.unacceptableStatusCode(404))
         XCTAssertEqual((error.underlyingError as? APIError)?.statusCode, 404)
