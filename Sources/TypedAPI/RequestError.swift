@@ -25,9 +25,22 @@ public protocol RequestError: Error {
     ///
     /// Generated conformances return the documented status code for each case.
     var statusCode: Int? { get }
+
+    /// Fields read from the decoded, documented response body.
+    var errorDetails: (code: String?, message: String?) { get }
 }
 
 extension RequestError {
+    public var errorDetails: (code: String?, message: String?) { (nil, nil) }
+
+    /// The configured machine-readable code, including undocumented responses.
+    public var code: String? {
+        errorDetails.code ?? (underlyingError as? APIError)?.code
+    }
+
+    /// The configured message of a documented response. Never reads raw error data.
+    public var message: String? { errorDetails.message }
+
     public var underlyingError: (any Error)? {
         let mirror = Mirror(reflecting: self)
         guard let child = mirror.children.first,

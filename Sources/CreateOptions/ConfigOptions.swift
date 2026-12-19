@@ -663,6 +663,16 @@ public struct ConfigOptions: ParsableConfiguration {
         /// ```
         @Option public var errorCodeProperty: String? = nil
 
+        /// The JSON property to expose as `RequestError.message` for documented errors.
+        /// Supports strings and string enums on objects and their `oneOf` variants.
+        /// Undocumented responses and transport failures have no message.
+        ///
+        /// ```yaml
+        /// paths:
+        ///   errorMessageProperty: message
+        /// ```
+        @Option public var errorMessageProperty: String? = nil
+
         /// Inline simple requests, like the ones with a single parameter
         @Option public var inlineSimpleRequests: Bool = true
 

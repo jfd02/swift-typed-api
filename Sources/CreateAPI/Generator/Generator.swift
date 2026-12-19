@@ -21,6 +21,7 @@ final class Generator {
     var isNaiveDateNeeded = false
     var needsEncodable = Set<TypeName>()
     var topLevelTypes = Set<TypeName>()
+    var errorBodySchemas: [TypeName: JSONSchema] = [:]
     var generatedSchemas: [TypeName: EntityDeclaration] = [:]
     var pathsContainingRequestType: [String] = []
     let lock = NSLock()

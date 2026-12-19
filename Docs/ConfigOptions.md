@@ -91,6 +91,7 @@ Below you can find the complete documentation for all available options.
   - [overriddenResponses](#pathsoverriddenresponses)
   - [overriddenBodyTypes](#pathsoverriddenbodytypes)
   - [errorCodeProperty](#pathserrorcodeproperty)
+  - [errorMessageProperty](#pathserrormessageproperty)
   - [inlineSimpleRequests](#pathsinlinesimplerequests)
   - [inlineSimpleQueryParameters](#pathsinlinesimplequeryparameters)
   - [simpleQueryParametersThreshold](#pathssimplequeryparametersthreshold)
@@ -926,6 +927,22 @@ operation gets an error type, so that code is kept for operations that document 
 ```yaml
 paths:
   errorCodeProperty: code
+```
+
+<br/>
+
+## paths.errorMessageProperty
+
+**Type:** String<br />
+**Default:** `nil`
+
+The JSON property to expose as `RequestError.message` for documented errors.
+Supports strings and string enums on objects and their `oneOf` variants.
+Undocumented responses and transport failures have no message.
+
+```yaml
+paths:
+  errorMessageProperty: message
 ```
 
 <br/>

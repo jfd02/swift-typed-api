@@ -712,7 +712,8 @@ final class Templates {
     ///
     /// With a `codeProperty`, the body's code is read from it first: a case
     /// with known codes decodes only those, and the fallback keeps the code.
-    func errorEnum(name: String, cases: [ErrorEnumCase], codeProperty: String?) -> String {
+    func errorEnum(name: String, cases: [ErrorEnumCase], details: [String]) -> String {
+        let codeProperty = options.paths.errorCodeProperty
         var caseDecls = cases.map { errorCase($0) }
         caseDecls.append("case unhandled(any Swift.Error)")
 
@@ -769,12 +770,18 @@ final class Templates {
         }
         """
 
-        let contents = [
-            caseDecls.joined(separator: "\n"),
-            decodeMethod,
-            statusCode,
-            underlyingError
-        ].joined(separator: "\n\n")
+        var members = [caseDecls.joined(separator: "\n"), decodeMethod, statusCode, underlyingError]
+        if !details.isEmpty {
+            members.append("""
+            \(access)var errorDetails: (code: String?, message: String?) {
+                switch self {
+            \(details.joined(separator: "\n").indented)
+                case .unhandled: return (nil, nil)
+                }
+            }
+            """)
+        }
+        let contents = members.joined(separator: "\n\n")
 
         return """
         \(access)enum \(name): RequestError {

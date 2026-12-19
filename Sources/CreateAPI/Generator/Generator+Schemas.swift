@@ -158,7 +158,7 @@ extension Generator {
     }
 
     /// Return `nil` to skip generation.
-    private func getTypeName(for key: OpenAPI.ComponentKey) -> TypeName? {
+    func getTypeName(for key: OpenAPI.ComponentKey) -> TypeName? {
         var name: String? {
             if options.vendor == .github {
                 // This makes sense only for the GitHub API spec where types like

@@ -17,6 +17,15 @@ extension Generator {
     }
 
     private func _paths() throws -> GeneratorOutput {
+        // Paths are rendered before entities. Index the component schemas by
+        // their Swift names before the path workers start resolving error bodies.
+        if options.paths.errorMessageProperty != nil || options.paths.errorCodeProperty != nil {
+            for (key, schema) in spec.components.schemas {
+                if let name = getTypeName(for: key) {
+                    errorBodySchemas[name] = schema
+                }
+            }
+        }
         let jobs = try makeJobs()
         var generated = [Result<GeneratedFile, Error>?](repeating: nil, count: jobs.count)
         let lock = NSLock()
@@ -557,7 +566,8 @@ extension Generator {
             if !nestedTypeNames.contains(TypeName(errorEnumName)) {
                 nestedTypeNames.insert(TypeName(errorEnumName))
                 output += "\n\n"
-                output += templates.errorEnum(name: errorEnumName, cases: typedResponse.errorCases, codeProperty: options.paths.errorCodeProperty)
+                let cases = typedResponse.errorCases
+                output += try templates.errorEnum(name: errorEnumName, cases: cases, details: errorDetails(for: cases))
             }
         }
 

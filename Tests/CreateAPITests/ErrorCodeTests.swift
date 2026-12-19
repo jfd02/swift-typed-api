@@ -89,6 +89,7 @@ final class ErrorCodeTests: XCTestCase {
             $0.entities.openEnums = true
             $0.paths.includeResponseHeaders = false
             $0.paths.errorCodeProperty = "code"
+            $0.paths.errorMessageProperty = "message"
         }
         try run(generate(spec, options: options), assertions: ##"""
         typealias LeaveError = Paths.Teams.WithID.Leave.PostError
@@ -102,6 +103,12 @@ final class ErrorCodeTests: XCTestCase {
             error.underlyingError as? APIError
         }
 
+        // The accessors work through the protocol, including nested unions.
+        let owner: any RequestError = received(LeaveError.self, 403, #"{"code":"owner_cannot_leave","message":"Owner only"}"#)
+        precondition(owner.code == "owner_cannot_leave" && owner.message == "Owner only")
+        let direct = LeaveError.conflict(ReadOnlyToken(code: .readOnlyToken, message: "Read only"))
+        precondition(direct.code == "read_only_token" && direct.message == "Read only")
+
         // A union decodes each of its codes.
         guard case .forbidden(.ownerCannotLeave) = received(LeaveError.self, 403, #"{"code":"owner_cannot_leave","message":"m"}"#) else {
             fatalError("owner_cannot_leave wasn't decoded")
@@ -114,6 +121,7 @@ final class ErrorCodeTests: XCTestCase {
         precondition(unhandled(unlisted)?.statusCode == 403)
         precondition(unhandled(unlisted)?.code == "not_a_member")
         precondition(unlisted.statusCode == 403)
+        precondition(unlisted.code == "not_a_member" && unlisted.message == nil)
 
         // A single schema decodes only its own code: another one isn't taken
         // for it, which its open `code` enum would otherwise accept.
@@ -124,7 +132,9 @@ final class ErrorCodeTests: XCTestCase {
 
         // A code property referencing an enum allows each of its values.
         for code in ["team_not_found", "member_not_found"] {
-            guard case .notFound = received(LeaveError.self, 404, #"{"code":"\#(code)"}"#) else {
+            let error = received(LeaveError.self, 404, #"{"code":"\#(code)"}"#)
+            precondition(error.code == code && error.message == nil)
+            guard case .notFound = error else {
                 fatalError("\(code) wasn't decoded")
             }
         }
@@ -135,6 +145,8 @@ final class ErrorCodeTests: XCTestCase {
             fatalError("An unpinned code wasn't decoded")
         }
         precondition(problem.code == "anything")
+        precondition(LeaveError.unprocessableEntity(problem).code == "anything")
+        precondition(LeaveError.unhandled(URLError(.timedOut)).message == nil)
 
         // Undocumented statuses keep the code, when there is one.
         precondition(unhandled(received(LeaveError.self, 500, #"{"code":"boom"}"#))?.code == "boom")
@@ -160,6 +172,54 @@ final class ErrorCodeTests: XCTestCase {
         XCTAssertFalse(list.contents.contains("default: return nil"), "A default after the only case never runs")
     }
 
+    func testMessageOnlySupportsRenamedOptionalFieldsRangesAndEmptyBodies() throws {
+        let yaml = """
+        openapi: '3.1.0'
+        info: {title: Test, version: '1'}
+        paths:
+          /example:
+            get:
+              responses:
+                '204': {description: Success}
+                '401': {description: Unauthorized}
+                '4XX':
+                  description: Invalid
+                  content:
+                    application/json:
+                      schema:
+                        type: object
+                        properties:
+                          detail_text: {type: string}
+                default:
+                  description: Other
+                  content:
+                    application/json:
+                      schema:
+                        type: object
+                        properties:
+                          detail_text: {type: integer}
+        """
+        let options = try GenerateOptions(data: nil) {
+            $0.module = "ErrorCodes"
+            $0.paths.includeResponseHeaders = false
+            $0.paths.errorMessageProperty = "detail_text"
+            $0.rename.properties = ["detail_text": "descriptionText"]
+        }
+        try run(generate(yaml, options: options), assertions: #"""
+        typealias Failure = Paths.Example.GetError
+        func decode(_ status: Int, _ body: String) throws -> Failure {
+            try Failure.decode(statusCode: status, data: Data(body.utf8), decoder: JSONDecoder())
+        }
+        let unauthorized = try decode(401, "")
+        let invalid = try decode(400, #"{"detail_text":"check input"}"#)
+        let empty = try decode(404, "{}")
+        let other = try decode(500, #"{"detail_text":42}"#)
+        precondition(unauthorized.message == nil && other.message == nil)
+        precondition(invalid.message == "check input" && invalid.code == nil)
+        precondition(empty.message == nil)
+        """#)
+    }
+
     func testWithoutTheOptionAnyBodyAtADocumentedStatusIsDecoded() throws {
         let options = try GenerateOptions(data: nil) {
             $0.module = "ErrorCodes"
@@ -170,6 +230,7 @@ final class ErrorCodeTests: XCTestCase {
         let output = try generate(spec, options: options)
         let paths = output.paths.files.map(\.contents).joined(separator: "\n")
         XCTAssertFalse(paths.contains("responseCode"))
+        XCTAssertFalse(paths.contains("errorDetails"))
         XCTAssertTrue(paths.contains("Request<[String], DefaultRequestError>"))
         try run(output, assertions: #"""
         let error = try Paths.Teams.WithID.Leave.PostError.decode(
@@ -194,7 +255,8 @@ final class ErrorCodeTests: XCTestCase {
             options: options,
             arguments: GenerateArguments(isVerbose: false, isParallel: false, isStrict: true, isIgnoringErrors: false)
         )
-        return Output(schemas: try generator.schemas(), paths: try generator.paths())
+        let paths = try generator.paths()
+        return Output(schemas: try generator.schemas(), paths: paths)
     }
 
     /// Compiles the generated entities and paths with the TypedAPI sources into
