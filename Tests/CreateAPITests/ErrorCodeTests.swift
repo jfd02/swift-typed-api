@@ -241,6 +241,63 @@ final class ErrorCodeTests: XCTestCase {
         """#)
     }
 
+    func testMultipartAndTextRequestBodiesCompileAndMatchTheirMediaTypes() throws {
+        let yaml = """
+        openapi: '3.1.0'
+        info: {title: Test, version: '1'}
+        paths:
+          /photos:
+            post:
+              requestBody:
+                required: true
+                content:
+                  multipart/form-data:
+                    schema: {$ref: '#/components/schemas/Photos'}
+              responses:
+                '204': {description: Success}
+          /caption:
+            put:
+              requestBody:
+                required: true
+                content:
+                  text/plain:
+                    schema: {type: string}
+              responses:
+                '204': {description: Success}
+        components:
+          schemas:
+            Photos:
+              type: object
+              required: [cover, files]
+              properties:
+                cover: {type: string, format: binary}
+                files:
+                  type: array
+                  items: {type: string, format: binary}
+                caption_text: {type: string}
+                page: {type: integer}
+        """
+        let options = try GenerateOptions(data: nil) {
+            $0.module = "ErrorCodes"
+            $0.paths.includeResponseHeaders = false
+            $0.paths.useDataForMultipartFormDataRequestBody = false
+        }
+        try run(generate(yaml, options: options), assertions: #"""
+        let file = MultipartFile(data: Data("image".utf8), fileName: "a.jpg", mimeType: "image/jpeg")
+        let request = Paths.photos.post(cover: file, files: [file, file], page: 3)
+        let header = request.headers!["Content-Type"]!
+        precondition(header.hasPrefix("multipart/form-data; boundary="))
+        let boundary = header.split(separator: "=").last!
+        let body = String(decoding: request.body as! Data, as: UTF8.self)
+        precondition(body.components(separatedBy: "name=\"files\"").count == 3)
+        precondition(body.contains("name=\"cover\"; filename=\"a.jpg\""))
+        precondition(body.contains("name=\"page\"\r\n\r\n3\r\n"))
+        precondition(!body.contains("caption_text"))
+        precondition(body.hasSuffix("--\(boundary)--\r\n"))
+        precondition(Paths.caption.put("plain").headers?["Content-Type"] == "text/plain")
+        """#)
+    }
+
     // MARK: Helpers
 
     private struct Output {

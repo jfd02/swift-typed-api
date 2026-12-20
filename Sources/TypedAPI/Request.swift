@@ -9,7 +9,7 @@ import FoundationNetworking
 #endif
 
 /// An HTTP network request with typed success and failure.
-public struct Request<Success, Failure: RequestError>: @unchecked Sendable {
+public struct Request<Success, Failure: RequestError>: Sendable {
     /// HTTP method, e.g. "GET".
     public var method: HTTPMethod
     /// Resource URL. Can be either absolute or relative.
@@ -17,7 +17,7 @@ public struct Request<Success, Failure: RequestError>: @unchecked Sendable {
     /// Request query items.
     public var query: [(String, String?)]?
     /// Request body.
-    public var body: Encodable?
+    public var body: (any Encodable & Sendable)?
     /// Request headers to be added to the request.
     public var headers: [String: String]?
     /// ID provided by the user. Not used by the API client.
@@ -28,7 +28,7 @@ public struct Request<Success, Failure: RequestError>: @unchecked Sendable {
         url: URL,
         method: HTTPMethod = .get,
         query: [(String, String?)]? = nil,
-        body: Encodable? = nil,
+        body: (any Encodable & Sendable)? = nil,
         headers: [String: String]? = nil,
         id: String? = nil
     ) {
@@ -45,7 +45,7 @@ public struct Request<Success, Failure: RequestError>: @unchecked Sendable {
         path: String,
         method: HTTPMethod = .get,
         query: [(String, String?)]? = nil,
-        body: Encodable? = nil,
+        body: (any Encodable & Sendable)? = nil,
         headers: [String: String]? = nil,
         id: String? = nil
     ) {
@@ -70,42 +70,6 @@ public struct Request<Success, Failure: RequestError>: @unchecked Sendable {
         copy.headers = headers
         copy.id = id
         return copy
-    }
-}
-
-extension Request where Success == Void {
-    /// Initializes the request with the given parameters.
-    public init(
-        url: URL,
-        method: HTTPMethod = .get,
-        query: [(String, String?)]? = nil,
-        body: Encodable? = nil,
-        headers: [String: String]? = nil,
-        id: String? = nil
-    ) {
-        self.method = method
-        self.url = url
-        self.query = query
-        self.headers = headers
-        self.body = body
-        self.id = id
-    }
-
-    /// Initializes the request with the given parameters.
-    public init(
-        path: String,
-        method: HTTPMethod = .get,
-        query: [(String, String?)]? = nil,
-        body: Encodable? = nil,
-        headers: [String: String]? = nil,
-        id: String? = nil
-    ) {
-        self.method = method
-        self.url = URL(string: path.isEmpty ? "/" : path)
-        self.query = query
-        self.headers = headers
-        self.body = body
-        self.id = id
     }
 }
 

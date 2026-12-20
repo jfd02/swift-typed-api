@@ -4,6 +4,11 @@ This project is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). I
 
 ## Unreleased
 
+- **Shared HTTP handling.** Uploads and downloads now validate status codes, retry through the delegate and deliver terminal errors through the same hook as sends. File and data uploads and request-based downloads throw the generated error type. A download resumed from opaque resume data throws `DefaultRequestError`.
+- **Decoding failures.** `APIError.invalidResponse` keeps the HTTP status, a recoverable error code and the decoding error for diagnostics.
+- **Encoding.** Relative paths preserve percent escapes. JSON strings use JSON quoting and escaping. Text and form bodies keep their own media types. Setting `paths.useDataForMultipartFormDataRequestBody` to `false` generates file and scalar parameters with a matching multipart body and header.
+- **Swift 6 runtime.** Request bodies, decoded values, configuration callbacks and delegates must be sendable. Handwritten `RequestError` conformances must implement `underlyingError` explicitly. Regenerate the client with the matching runtime to use these changes.
+
 - **Typed error details.** Configure `paths.errorMessageProperty` and `paths.errorCodeProperty` independently to read `RequestError.message` and `RequestError.code` from decoded objects and `oneOf` cases. Undocumented responses expose only the code. Both options default to `nil`.
 
 - **Error codes.** New `paths.errorCodeProperty` option (default `nil`) names the property of an error body that holds its machine-readable code, such as `code`. When set, a documented error response decodes only a body whose code its schema pins (a `const` or `enum` on that property, or on each schema of a `oneOf`/`anyOf`), so one error is no longer decoded as another of the same shape, and a code a union doesn't list no longer fails to decode. Any other error response becomes `unhandled(APIError.unacceptableStatusCode(_:code:))` with the code it carried, and every operation gets its own error type so that the code is kept for operations without documented errors too. `APIError.unacceptableStatusCode` gains a `code` (defaulting to `nil`, so existing call sites compile), exposed as `APIError.code`. Generated output is unchanged when the option is off.

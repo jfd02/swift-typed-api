@@ -56,7 +56,7 @@ extension Paths.Repos.WithOwner.WithRepo.Releases.WithReleaseID {
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#upload-a-release-asset)
         public func post(name: String, label: String? = nil, _ body: String? = nil) -> Request<OctoKit.ReleaseAsset, PostError> {
-            Request(path: path, method: "POST", query: makePostQuery(name, label), body: body, id: "repos/upload-release-asset")
+            Request(path: path, method: "POST", query: makePostQuery(name, label), body: body, headers: ["Content-Type": "text/plain"], id: "repos/upload-release-asset")
         }
 
         public enum PostError: RequestError {

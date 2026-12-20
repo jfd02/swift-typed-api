@@ -17,10 +17,10 @@ public actor APIClient {
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
     private let delegate: APIClientDelegate
-    private let dataLoader = DataLoader()
+    private let dataLoader: DataLoader
 
     /// The configuration for ``APIClient``.
-    public struct Configuration: @unchecked Sendable {
+    public struct Configuration: Sendable {
         /// A base URL. For example, `"https://api.github.com"`.
         public var baseURL: URL?
         /// The client delegate. The client holds a strong reference to it.
@@ -29,7 +29,7 @@ public actor APIClient {
         public var sessionConfiguration: URLSessionConfiguration = .default
         /// The (optional) URLSession delegate that allows you to monitor the underlying URLSession.
         public var sessionDelegate: URLSessionDelegate?
-        /// Overrides the default delegate queue.
+        /// Overrides the default delegate queue. Supply a serial queue so callbacks stay ordered.
         public var sessionDelegateQueue: OperationQueue?
         /// By default, uses `.iso8601` date decoding strategy.
         public var decoder: JSONDecoder
@@ -65,222 +65,187 @@ public actor APIClient {
     public init(configuration: Configuration) {
         self.configuration = configuration
         let delegateQueue = configuration.sessionDelegateQueue ?? .serial()
+        self.dataLoader = DataLoader(delegate: configuration.sessionDelegate)
         self.session = URLSession(configuration: configuration.sessionConfiguration, delegate: dataLoader, delegateQueue: delegateQueue)
-        self.dataLoader.userSessionDelegate = configuration.sessionDelegate
         self.delegate = configuration.delegate ?? DefaultAPIClientDelegate()
         self.decoder = configuration.decoder
         self.encoder = configuration.encoder
     }
 
-    // MARK: Sending Requests
+    // MARK: Sending and uploading
 
-    /// Sends the given request and returns a decoded response.
-    ///
-    /// On non-2xx responses, decodes the error body using the request's
-    /// ``RequestError`` conformance and throws the typed error. Network
-    /// and decoding failures are wrapped via ``RequestError/unhandled(_:)``.
-    @discardableResult public func send<T: Decodable, E: RequestError>(
-        _ request: Request<T, E>,
-        delegate: URLSessionDataDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws(E) -> Response<T> {
-        do {
-            let response = try await sendData(for: request, delegate: delegate, configure: configure)
-            let decoder = self.delegate.client(self, decoderForRequest: request) ?? self.decoder
-            let value: T = try await decode(response.data, using: decoder)
-            return response.map { _ in value }
-        } catch let error as E {
-            throw error
-        } catch {
-            throw E.unhandled(error)
+    private enum Source {
+        case request
+        case data(Data)
+        case file(URL)
+
+        var usesRequestBody: Bool {
+            if case .request = self { return true }
+            return false
         }
     }
 
-    /// Sends the given request (Void response).
+    /// Sends a request and decodes its response. All transports use the same
+    /// retry policy, terminal error hook and typed error decoding.
+    @discardableResult public func send<T: Decodable & Sendable, E: RequestError>(
+        _ request: Request<T, E>,
+        delegate: URLSessionDataDelegate? = nil,
+        configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
+    ) async throws(E) -> Response<T> {
+        try await decoded(request, source: .request, delegate: delegate, configure: configure)
+    }
+
     @discardableResult public func send<E: RequestError>(
         _ request: Request<Void, E>,
         delegate: URLSessionDataDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
+        configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
     ) async throws(E) -> Response<Void> {
+        try await data(request, source: .request, delegate: delegate, configure: configure).map { _ in () }
+    }
+
+    @discardableResult public func upload<T: Decodable & Sendable, E: RequestError>(
+        for request: Request<T, E>,
+        fromFile fileURL: URL,
+        delegate: URLSessionTaskDelegate? = nil,
+        configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
+    ) async throws(E) -> Response<T> {
+        try await decoded(request, source: .file(fileURL), delegate: delegate, configure: configure)
+    }
+
+    @discardableResult public func upload<E: RequestError>(
+        for request: Request<Void, E>,
+        fromFile fileURL: URL,
+        delegate: URLSessionTaskDelegate? = nil,
+        configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
+    ) async throws(E) -> Response<Void> {
+        try await data(request, source: .file(fileURL), delegate: delegate, configure: configure).map { _ in () }
+    }
+
+    @discardableResult public func upload<T: Decodable & Sendable, E: RequestError>(
+        for request: Request<T, E>,
+        from data: Data,
+        delegate: URLSessionTaskDelegate? = nil,
+        configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
+    ) async throws(E) -> Response<T> {
+        try await decoded(request, source: .data(data), delegate: delegate, configure: configure)
+    }
+
+    @discardableResult public func upload<E: RequestError>(
+        for request: Request<Void, E>,
+        from data: Data,
+        delegate: URLSessionTaskDelegate? = nil,
+        configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
+    ) async throws(E) -> Response<Void> {
+        try await self.data(request, source: .data(data), delegate: delegate, configure: configure).map { _ in () }
+    }
+
+    private func decoded<T: Decodable & Sendable, E: RequestError>(
+        _ request: Request<T, E>, source: Source, delegate: URLSessionTaskDelegate?,
+        configure: (@Sendable (inout URLRequest) throws -> Void)?
+    ) async throws(E) -> Response<T> {
+        let response = try await data(request, source: source, delegate: delegate, configure: configure)
         do {
-            let response = try await sendData(for: request, delegate: delegate, configure: configure)
-            return response.map { _ in () }
-        } catch let error as E {
-            throw error
+            let decoder = self.delegate.client(self, decoderForRequest: request) ?? self.decoder
+            let value: T = try await decode(response.data, mimeType: response.response.mimeType, using: decoder)
+            return response.map { _ in value }
         } catch {
-            throw E.unhandled(error)
+            throw E.unhandled(APIError.invalidResponse(statusCode: response.statusCode ?? 0, code: nil, underlyingError: error))
         }
     }
 
-    /// Fetches raw data, handles non-2xx with error decoding and retry.
-    private func sendData<T, E: RequestError>(
-        for request: Request<T, E>,
-        attempts: Int = 1,
-        delegate: URLSessionDataDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws -> Response<Data> {
-        let response = try await rawData(for: request, delegate: delegate, configure: configure)
-        let httpResponse = response.response as? HTTPURLResponse
-        let statusCode = httpResponse?.statusCode ?? 0
-
-        if (200..<300).contains(statusCode) {
-            return response
-        }
-
-        // Give the delegate a chance to retry (e.g. refresh token on 401)
-        let error = APIError.unacceptableStatusCode(statusCode)
-        if try await self.delegate.client(self, shouldRetry: response.task, response: httpResponse, error: error, attempts: attempts) {
-            return try await sendData(for: request, attempts: attempts + 1, delegate: delegate, configure: configure)
-        }
-
-        // Terminal non-2xx — hand the delegate the raw body once (for cross-cutting
-        // reactions to error codes) before decoding it into the typed error.
-        await self.delegate.client(self, didReceiveErrorResponse: httpResponse, data: response.data, for: response.originalRequest)
-
-        // No retry — decode into the typed error
-        let decoder = self.delegate.client(self, decoderForRequest: request) ?? self.decoder
-        throw try E.decode(statusCode: statusCode, data: response.data, decoder: decoder)
-    }
-
-    // MARK: Fetching Raw Data
-
-    /// Fetches raw response data without status code validation.
-    private func rawData<T, E: RequestError>(
-        for request: Request<T, E>,
-        delegate: URLSessionDataDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws -> Response<Data> {
-        let urlRequest = try await makeURLRequest(for: request, configure)
-        return try await performRequest {
-            var urlRequest = urlRequest
+    private func data<T, E: RequestError>(
+        _ request: Request<T, E>, source: Source, delegate: URLSessionTaskDelegate?,
+        configure: (@Sendable (inout URLRequest) throws -> Void)?
+    ) async throws(E) -> Response<Data> {
+        try await execute(failure: E.self, decoder: { self.delegate.client(self, decoderForRequest: request) ?? self.decoder }) {
+            var urlRequest = try await makeURLRequest(for: request, includeBody: source.usesRequestBody, configure)
             try await self.delegate.client(self, willSendRequest: &urlRequest)
-            let task = session.dataTask(with: urlRequest)
-            do {
-                return try await dataLoader.startDataTask(task, session: session, delegate: delegate)
-            } catch {
-                throw DataLoaderError(task: task, error: error)
+            switch source {
+            case .request: return session.dataTask(with: urlRequest)
+            case .data(let data): return session.uploadTask(with: urlRequest, from: data)
+            case .file(let url): return session.uploadTask(with: urlRequest, fromFile: url)
             }
+        } start: { (task: URLSessionDataTask) in
+            try await dataLoader.startDataTask(task, delegate: delegate)
         }
     }
 
 #if !os(Linux)
-
     // MARK: Downloads
 
-    /// Downloads the requested data to a file.
     public func download<T, E: RequestError>(
         for request: Request<T, E>,
         delegate: URLSessionDownloadDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws -> Response<URL> {
-        var urlRequest = try await makeURLRequest(for: request, configure)
-        try await self.delegate.client(self, willSendRequest: &urlRequest)
-        let task = session.downloadTask(with: urlRequest)
-        return try await _startDownloadTask(task, delegate: delegate)
-    }
-
-    /// Resumes the download from the given resume data.
-    public func download(
-        resumeFrom resumeData: Data,
-        delegate: URLSessionDownloadDelegate? = nil
-    ) async throws -> Response<URL> {
-        let task = session.downloadTask(withResumeData: resumeData)
-        return try await _startDownloadTask(task, delegate: delegate)
-    }
-
-    private func _startDownloadTask(
-        _ task: URLSessionDownloadTask,
-        delegate: URLSessionDownloadDelegate?
-    ) async throws -> Response<URL> {
-        let response = try await dataLoader.startDownloadTask(task, session: session, delegate: delegate)
-        return response
-    }
-
-#endif
-
-    // MARK: Upload
-
-    @discardableResult public func upload<T: Decodable, E: RequestError>(
-        for request: Request<T, E>,
-        fromFile fileURL: URL,
-        delegate: URLSessionTaskDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws -> Response<T> {
-        let response = try await _upload(for: request, fromFile: fileURL, delegate: delegate, configure: configure)
-        let decoder = self.delegate.client(self, decoderForRequest: request) ?? self.decoder
-        let value: T = try await decode(response.data, using: decoder)
-        return response.map { _ in value }
-    }
-
-    @discardableResult public func upload<E: RequestError>(
-        for request: Request<Void, E>,
-        fromFile fileURL: URL,
-        delegate: URLSessionTaskDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws -> Response<Void> {
-        try await _upload(for: request, fromFile: fileURL, delegate: delegate, configure: configure).map { _ in () }
-    }
-
-    private func _upload<T, E: RequestError>(
-        for request: Request<T, E>,
-        fromFile fileURL: URL,
-        delegate: URLSessionTaskDelegate?,
-        configure: ((inout URLRequest) throws -> Void)?
-    ) async throws -> Response<Data> {
-        let urlRequest = try await makeURLRequest(for: request, configure)
-        return try await performRequest {
-            var urlRequest = urlRequest
+        configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
+    ) async throws(E) -> Response<URL> {
+        try await execute(failure: E.self, decoder: { self.delegate.client(self, decoderForRequest: request) ?? self.decoder }) {
+            var urlRequest = try await makeURLRequest(for: request, includeBody: true, configure)
             try await self.delegate.client(self, willSendRequest: &urlRequest)
-            let task = session.uploadTask(with: urlRequest, fromFile: fileURL)
-            do {
-                let response = try await dataLoader.startUploadTask(task, session: session, delegate: delegate)
-                return response
-            } catch {
-                throw DataLoaderError(task: task, error: error)
-            }
+            return session.downloadTask(with: urlRequest)
+        } start: { (task: URLSessionDownloadTask) in
+            try await dataLoader.startDownloadTask(task, delegate: delegate)
         }
     }
 
-    // MARK: Upload Data
-
-    @discardableResult public func upload<T: Decodable, E: RequestError>(
-        for request: Request<T, E>,
-        from data: Data,
-        delegate: URLSessionTaskDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws -> Response<T> {
-        let response = try await _upload(for: request, from: data, delegate: delegate, configure: configure)
-        let decoder = self.delegate.client(self, decoderForRequest: request) ?? self.decoder
-        let value: T = try await decode(response.data, using: decoder)
-        return response.map { _ in value }
+    /// Resume data contains an opaque URLSession request with no generated
+    /// error type. Validate its status and report terminal errors as usual.
+    public func download(
+        resumeFrom resumeData: Data,
+        delegate: URLSessionDownloadDelegate? = nil
+    ) async throws(DefaultRequestError) -> Response<URL> {
+        try await execute(failure: DefaultRequestError.self, decoder: { self.decoder }) {
+            session.downloadTask(withResumeData: resumeData)
+        } start: { (task: URLSessionDownloadTask) in
+            try await dataLoader.startDownloadTask(task, delegate: delegate)
+        }
     }
+#endif
 
-    @discardableResult public func upload<E: RequestError>(
-        for request: Request<Void, E>,
-        from data: Data,
-        delegate: URLSessionTaskDelegate? = nil,
-        configure: ((inout URLRequest) throws -> Void)? = nil
-    ) async throws -> Response<Void> {
-        try await _upload(for: request, from: data, delegate: delegate, configure: configure).map { _ in () }
-    }
+    // MARK: Shared transport policy
 
-    private func _upload<T, E: RequestError>(
-        for request: Request<T, E>,
-        from data: Data,
-        delegate: URLSessionTaskDelegate?,
-        configure: ((inout URLRequest) throws -> Void)?
-    ) async throws -> Response<Data> {
-        let urlRequest = try await makeURLRequest(for: request, configure)
-        return try await performRequest {
-            var urlRequest = urlRequest
-            try await self.delegate.client(self, willSendRequest: &urlRequest)
-            let task = session.uploadTask(with: urlRequest, from: data)
-            do {
-                let response = try await dataLoader.startUploadTask(task, session: session, delegate: delegate)
-                return response
-            } catch {
-                throw DataLoaderError(task: task, error: error)
+    private func execute<E: RequestError, TaskType: URLSessionTask, Value: Sendable>(
+        failure: E.Type, decoder: () -> JSONDecoder,
+        makeTask: () async throws -> TaskType,
+        start: (TaskType) async throws -> Response<Value>
+    ) async throws(E) -> Response<Value> {
+        var attempts = 0
+        do {
+            while true {
+                try Task.checkCancellation()
+                attempts += 1
+                let task = try await makeTask()
+                let result: Response<Value>
+                do {
+                    result = try await start(task)
+                } catch {
+                    guard !Task.isCancelled,
+                          try await delegate.client(self, shouldRetry: task, response: nil, error: error, attempts: attempts)
+                    else { throw error }
+                    continue
+                }
+
+                let response = result.response as? HTTPURLResponse
+                let status = response?.statusCode ?? 0
+                if (200..<300).contains(status) { return result }
+                let failure = APIError.unacceptableStatusCode(status)
+                if try await delegate.client(self, shouldRetry: task, response: response, error: failure, attempts: attempts) {
+                    continue
+                }
+
+                await delegate.client(self, didReceiveErrorResponse: response, data: result.data, for: result.originalRequest)
+                let typed: E
+                do {
+                    typed = try E.decode(statusCode: status, data: result.data, decoder: decoder())
+                } catch {
+                    let code = E.errorCodeProperty.flatMap { APIError.responseCode(in: result.data, property: $0) }
+                    throw APIError.invalidResponse(statusCode: status, code: code, underlyingError: error)
+                }
+                throw typed
             }
+        } catch let error as E {
+            throw error
+        } catch {
+            throw E.unhandled(error)
         }
     }
 
@@ -288,24 +253,25 @@ public actor APIClient {
 
     /// Creates `URLRequest` for the given request.
     public func makeURLRequest<T, E: RequestError>(for request: Request<T, E>) async throws -> URLRequest {
-        try await makeURLRequest(for: request, { _ in })
+        try await makeURLRequest(for: request, includeBody: true, nil)
     }
 
     private func makeURLRequest<T, E: RequestError>(
         for request: Request<T, E>,
-        _ configure: ((inout URLRequest) throws -> Void)?
+        includeBody: Bool,
+        _ configure: (@Sendable (inout URLRequest) throws -> Void)?
     ) async throws -> URLRequest {
         let url = try makeURL(for: request)
         var urlRequest = URLRequest(url: url)
         urlRequest.allHTTPHeaderFields = request.headers
         urlRequest.httpMethod = request.method.rawValue
-        if let body = request.body {
+        if includeBody, let body = request.body {
             let encoder = delegate.client(self, encoderForRequest: request) ?? self.encoder
-            urlRequest.httpBody = try await encode(body, using: encoder)
-            if urlRequest.value(forHTTPHeaderField: "Content-Type") == nil &&
-                session.configuration.httpAdditionalHeaders?["Content-Type"] == nil {
-                urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            }
+            let contentType = urlRequest.value(forHTTPHeaderField: "Content-Type")
+                ?? session.configuration.httpAdditionalHeaders?["Content-Type"] as? String
+                ?? "application/json"
+            urlRequest.httpBody = try await encode(body, contentType: contentType, using: encoder)
+            urlRequest.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         if urlRequest.value(forHTTPHeaderField: "Accept") == nil &&
             session.configuration.httpAdditionalHeaders?["Accept"] == nil {
@@ -321,14 +287,21 @@ public actor APIClient {
         if let url = try delegate.client(self, makeURLForRequest: request) {
             return url
         }
-        func makeURL() -> URL? {
-            guard let url = request.url else {
-                return nil
-            }
-            return url.scheme == nil ? configuration.baseURL?.appendingPathComponent(url.absoluteString) : url
-        }
-        guard let url = makeURL(), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+        guard let url = request.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw URLError(.badURL)
+        }
+        if url.scheme == nil {
+            guard let base = configuration.baseURL,
+                  var root = URLComponents(url: base, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+            // Both paths have already been escaped by Foundation. Appending
+            // absoluteString as a raw component would escape each percent twice.
+            let prefix = root.percentEncodedPath
+            let suffix = components.percentEncodedPath
+            root.percentEncodedPath = (prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix)
+                + (suffix.hasPrefix("/") ? suffix : "/" + suffix)
+            if let query = components.percentEncodedQuery { root.percentEncodedQuery = query }
+            root.percentEncodedFragment = components.percentEncodedFragment
+            components = root
         }
         if let query = request.query, !query.isEmpty {
             components.queryItems = query.map(URLQueryItem.init)
@@ -337,22 +310,6 @@ public actor APIClient {
             throw URLError(.badURL)
         }
         return url
-    }
-
-    // MARK: Helpers
-
-    private func performRequest<T>(attempts: Int = 1, send: () async throws -> T) async throws -> T {
-        do {
-            return try await send()
-        } catch {
-            guard let error = error as? DataLoaderError else {
-                throw error
-            }
-            guard try await delegate.client(self, shouldRetry: error.task, response: nil, error: error.error, attempts: attempts) else {
-                throw error.error
-            }
-            return try await performRequest(attempts: attempts + 1, send: send)
-        }
     }
 }
 
@@ -364,23 +321,28 @@ public enum APIError: Error, LocalizedError {
     /// that property, or `nil` when there's no such property or it's absent.
     case unacceptableStatusCode(Int, code: String? = nil)
 
+    /// An HTTP response arrived but did not match its documented payload.
+    case invalidResponse(statusCode: Int, code: String?, underlyingError: any Error)
+
     /// The HTTP status code that triggered the error, if applicable.
     public var statusCode: Int? {
         switch self {
-        case .unacceptableStatusCode(let statusCode, _): return statusCode
+        case .unacceptableStatusCode(let statusCode, _), .invalidResponse(let statusCode, _, _): return statusCode
         }
     }
 
     /// The machine-readable code the response body carried, if it was read.
     public var code: String? {
         switch self {
-        case .unacceptableStatusCode(_, let code): return code
+        case .unacceptableStatusCode(_, let code), .invalidResponse(_, let code, _): return code
         }
     }
 
     /// Returns the debug description.
     public var errorDescription: String? {
         switch self {
+        case .invalidResponse(let statusCode, _, _):
+            return "The server returned an invalid response (HTTP \(statusCode))."
         case .unacceptableStatusCode(let statusCode, let code?):
             return "Response status code was unacceptable: \(statusCode) (\(code))."
         case .unacceptableStatusCode(let statusCode, nil):

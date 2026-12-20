@@ -54,7 +54,7 @@ let package = Package(
         ),
         .target(
             name: "TypedAPI",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "TypedAPITests",

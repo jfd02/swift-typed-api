@@ -51,7 +51,7 @@ final class APIClientTests: XCTestCase {
         do {
             _ = try await client.send(request)
             XCTFail("Expected a typed error to be thrown")
-        } catch let error as PetError {
+        } catch {
             guard case .conflict(let decoded) = error else {
                 return XCTFail("Expected .conflict, got \(error)")
             }
@@ -69,7 +69,7 @@ final class APIClientTests: XCTestCase {
         do {
             _ = try await client.send(request)
             XCTFail("Expected a typed error to be thrown")
-        } catch let error as PetError {
+        } catch {
             guard case .notFound = error else {
                 return XCTFail("Expected .notFound, got \(error)")
             }
@@ -85,7 +85,7 @@ final class APIClientTests: XCTestCase {
         do {
             _ = try await client.send(request)
             XCTFail("Expected a typed error to be thrown")
-        } catch let error as PetError {
+        } catch {
             guard let underlying = error.underlyingError as? APIError,
                   case .unacceptableStatusCode(let code, _) = underlying else {
                 return XCTFail("Expected .unhandled(APIError), got \(error)")
@@ -105,8 +105,12 @@ final class APIClientTests: XCTestCase {
         do {
             _ = try await client.send(request)
             XCTFail("Expected a decoding error to be thrown")
-        } catch let error as PetError {
-            XCTAssertTrue(error.underlyingError is DecodingError, "Expected a DecodingError, got \(String(describing: error.underlyingError))")
+        } catch {
+            XCTAssertEqual(error.statusCode, 200)
+            guard case .invalidResponse(_, _, let cause) = error.underlyingError as? APIError else {
+                return XCTFail("Missing HTTP response context")
+            }
+            XCTAssertTrue(cause is DecodingError)
         }
     }
 
@@ -119,7 +123,7 @@ final class APIClientTests: XCTestCase {
         do {
             _ = try await client.send(request)
             XCTFail("Expected a transport error to be thrown")
-        } catch let error as PetError {
+        } catch {
             XCTAssertEqual((error.underlyingError as? URLError)?.code, .notConnectedToInternet)
         }
     }
@@ -133,13 +137,165 @@ final class APIClientTests: XCTestCase {
         do {
             _ = try await client.send(request)
             XCTFail("Expected an error to be thrown")
-        } catch let error as DefaultRequestError {
+        } catch {
             guard let underlying = error.underlyingError as? APIError,
                   case .unacceptableStatusCode(let code, _) = underlying else {
                 return XCTFail("Expected .unhandled(APIError), got \(error)")
             }
             XCTAssertEqual(code, 503)
         }
+    }
+
+    func testMalformedErrorPreservesHTTPContext() async throws {
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 409, data: Data(#"{"code":"conflict"}"#.utf8))) }
+        let client = MockURLProtocol.makeClient()
+        do {
+            try await client.send(Request<Void, PetError>(path: "/pets"))
+            XCTFail("Expected a failed request")
+        } catch {
+            XCTAssertEqual(error.statusCode, 409)
+            XCTAssertEqual(error.code, "conflict")
+            XCTAssertNil(error.message)
+            guard case .invalidResponse(_, _, let cause) = error.underlyingError as? APIError else {
+                return XCTFail("Missing HTTP response context")
+            }
+            XCTAssertTrue(cause is DecodingError)
+        }
+    }
+
+    func testVoidDataUploadRetriesThenThrowsTerminalErrorOnce() async throws {
+        let attempts = Counter()
+        let body = jsonData(APIErrorBody(message: "duplicate"))
+        MockURLProtocol.responder = { _ in
+            .success(.init(statusCode: attempts.increment() == 1 ? 401 : 409, data: body))
+        }
+        let delegate = RecordingErrorResponseDelegate(retryOn401: true)
+        let client = MockURLProtocol.makeClient(delegate: delegate)
+        do {
+            try await client.upload(for: Request<Void, PetError>(path: "/pets", method: .post), from: Data([1]))
+            XCTFail("Expected the upload to fail")
+        } catch {
+            guard case .conflict(let payload) = error else { return XCTFail("Unexpected \(error)") }
+            XCTAssertEqual(payload.message, "duplicate")
+        }
+        XCTAssertEqual(attempts.value, 2)
+        XCTAssertEqual(delegate.received.map(\.statusCode), [409])
+        XCTAssertEqual(delegate.received.first?.data, body)
+    }
+
+    func testFileUploadDecodesSuccessAndRejectsHTTPFailures() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([0, 1, 2]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pet = Pet(id: 1, name: "Milo")
+        let client = MockURLProtocol.makeClient()
+        let request = Request<Pet, PetError>(path: "/pets", method: .put)
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 201, data: jsonData(pet))) }
+        let response = try await client.upload(for: request, fromFile: url)
+        XCTAssertEqual(response.value, pet)
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 503, data: jsonData(pet))) }
+        do {
+            try await client.upload(for: request, fromFile: url)
+            XCTFail("A decodable payload must not hide the failure status")
+        } catch {
+            XCTAssertEqual(error.statusCode, 503)
+        }
+    }
+
+    #if !os(Linux)
+    func testDownloadRetriesAndDecodesTerminalErrorBody() async throws {
+        let attempts = Counter()
+        let body = jsonData(APIErrorBody(message: "duplicate"))
+        MockURLProtocol.responder = { _ in
+            .success(.init(statusCode: attempts.increment() == 1 ? 401 : 409, data: body))
+        }
+        let delegate = RecordingErrorResponseDelegate(retryOn401: true)
+        let client = MockURLProtocol.makeClient(delegate: delegate)
+        do {
+            _ = try await client.download(for: Request<Data, PetError>(path: "/pets"))
+            XCTFail("Expected the download to fail")
+        } catch {
+            guard case .conflict(let value) = error else { return XCTFail("Unexpected \(error)") }
+            XCTAssertEqual(value.message, "duplicate")
+        }
+        XCTAssertEqual(delegate.received.map(\.statusCode), [409])
+        XCTAssertEqual(delegate.received.first?.data, body)
+    }
+
+    func testSuccessfulDownloadReturnsFile() async throws {
+        let bytes = Data([1, 2, 3])
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 200, data: bytes)) }
+        let client = MockURLProtocol.makeClient()
+        let result = try await client.download(for: Request<Data, PetError>(path: "/pets"))
+        defer { try? FileManager.default.removeItem(at: result.value) }
+        XCTAssertEqual(try Data(contentsOf: result.value), bytes)
+    }
+    #endif
+
+    func testPathEscapesArePreservedWhenJoiningBaseURL() async throws {
+        let client = MockURLProtocol.makeClient(baseURL: URL(string: "https://example.com/api%20v1/"))
+        for path in ["/pets/River Otter", "pets/River%20Otter"] {
+            let request = Request<Void, PetError>(path: path, query: [("name", "a&b")])
+            let url = try await client.makeURLRequest(for: request).url
+            XCTAssertEqual(url?.absoluteString, "https://example.com/api%20v1/pets/River%20Otter?name=a%26b")
+        }
+        let escaped = try await client.makeURLRequest(for: Request<Void, PetError>(path: "/pets/a%2Fb?q=x%20y"))
+        XCTAssertEqual(escaped.url?.absoluteString, "https://example.com/api%20v1/pets/a%2Fb?q=x%20y")
+    }
+
+    func testStringCodingRespectsMediaType() async throws {
+        let client = MockURLProtocol.makeClient()
+        let value = "say \"hi\"\n"
+        let json = Request<String, PetError>(path: "/echo", method: .post, body: value)
+        let built = try await client.makeURLRequest(for: json)
+        XCTAssertEqual(built.httpBody, jsonData(value))
+        MockURLProtocol.responder = { _ in
+            .success(.init(statusCode: 200, data: jsonData(value), headers: ["Content-Type": "application/json; charset=utf-8"]))
+        }
+        let response = try await client.send(json)
+        XCTAssertEqual(response.value, value)
+
+        let text = Request<String, PetError>(path: "/echo", method: .post, body: value, headers: ["Content-Type": "text/plain"])
+        let plain = try await client.makeURLRequest(for: text)
+        XCTAssertEqual(plain.httpBody, Data(value.utf8))
+        MockURLProtocol.responder = { _ in
+            .success(.init(statusCode: 200, data: Data(value.utf8), headers: ["Content-Type": "text/plain"]))
+        }
+        let echoed = try await client.send(text)
+        XCTAssertEqual(echoed.value, value)
+    }
+
+    func testCancellationBeforeSendDoesNotStartOrRetryATask() async throws {
+        let attempts = Counter()
+        MockURLProtocol.responder = { _ in
+            attempts.increment()
+            return .success(.init(statusCode: 401))
+        }
+        let client = MockURLProtocol.makeClient(delegate: RetryOn401Delegate())
+        let cancelled = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                try await client.send(Request<Void, PetError>(path: "/pets"))
+                return false
+            } catch {
+                return (error as? PetError)?.underlyingError is CancellationError
+            }
+        }.value
+        XCTAssertTrue(cancelled)
+        XCTAssertEqual(attempts.value, 0)
+    }
+
+    func testMultipartPreservesBytesAndQuotesHeaderValues() throws {
+        let bytes = Data([0, 1, 0xff])
+        let file = MultipartFile(data: bytes, fileName: "a\"\r\nb", mimeType: "image/png\r\n")
+        let form = MultipartFormData([.text("caption", "🌳"), .file("image", file)])
+        let boundary = try XCTUnwrap(form.contentType.split(separator: "=").last)
+        var expected = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n🌳\r\n".utf8)
+        expected.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"a%22%0D%0Ab\"\r\n".utf8)
+        expected.append(contentsOf: "Content-Type: application/octet-stream\r\n\r\n".utf8)
+        expected.append(bytes)
+        expected.append(contentsOf: "\r\n--\(boundary)--\r\n".utf8)
+        XCTAssertEqual(form.body, expected)
     }
 
     // MARK: Retry
@@ -175,7 +331,7 @@ final class APIClientTests: XCTestCase {
         do {
             _ = try await client.send(request)
             XCTFail("Expected a typed error to be thrown")
-        } catch is PetError {
+        } catch {
             // The hook is observational — the typed error is still thrown.
         }
 
@@ -311,7 +467,6 @@ final class RecordingErrorResponseDelegate: APIClientDelegate, @unchecked Sendab
     }
 
     func client(_ client: APIClient, didReceiveErrorResponse response: HTTPURLResponse?, data: Data, for request: URLRequest?) async {
-        lock.lock(); defer { lock.unlock() }
-        _received.append(Received(statusCode: response?.statusCode, data: data))
+        lock.withLock { _received.append(Received(statusCode: response?.statusCode, data: data)) }
     }
 }

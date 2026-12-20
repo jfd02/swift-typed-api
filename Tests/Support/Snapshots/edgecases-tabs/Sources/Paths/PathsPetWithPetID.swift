@@ -54,7 +54,7 @@ extension Paths.Pet {
 
 		/// Updates a pet in the store with form data
 		public func post(_ body: PostRequest? = nil) -> Request<Void, PostError> {
-			Request(path: path, method: "POST", body: body.map(URLQueryEncoder.encode)?.percentEncodedQuery, id: "updatePetWithForm")
+			Request(path: path, method: "POST", body: body.map(URLQueryEncoder.encode)?.percentEncodedQuery, headers: ["Content-Type": "application/x-www-form-urlencoded"], id: "updatePetWithForm")
 		}
 
 		public enum PostError: RequestError {

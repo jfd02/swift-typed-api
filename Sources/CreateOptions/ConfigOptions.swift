@@ -706,12 +706,11 @@ public struct ConfigOptions: ParsableConfiguration {
         /// </details>
         @Option public var filenameTemplate: String = "%0.swift"
 
-        /// If `false`, CreateAPI generates request body structures for "multipart/form-data" format just like it would for "application/json".
-        /// Otherwise the `body` of the generated `Request` will use `Data`. The default value is `true`.
-        ///
-        /// When using TypedAPI's `APIClient`, multipart form data is still best handled as raw `Data`, so it is usually best to leave this option set to `true`.
-        /// If however you have implemented your own API client, and you prefer to use structured `Codable` types to encode a multipart form data request body, setting this value to `false` can be more convenient.
-        /// You might also need to use the [`dataTypes`](#datatypes) option to customise the type used to represent `binary` data.
+        /// The default generates a raw `Data` body for custom multipart encoding.
+        /// Set this option to `false` to generate named parameters for multipart object bodies.
+        /// Binary fields take a `MultipartFile`. Arrays repeat the field name for each element.
+        /// String, integer, number and boolean fields are sent as text. Omitted fields are skipped.
+        /// The generated request sets `Content-Type` with the boundary used in its body.
         @Option public var useDataForMultipartFormDataRequestBody: Bool = true
     }
 

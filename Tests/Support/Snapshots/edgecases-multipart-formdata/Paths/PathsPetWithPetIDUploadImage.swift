@@ -17,26 +17,9 @@ extension Paths.Pet.WithPetID {
         public let path: String
 
         /// Uploads an image
-        public func post(_ body: PostRequest? = nil) -> Request<edgecases_multipart_formdata.APIResponse, DefaultRequestError> {
-            Request(path: path, method: "POST", body: body, id: "uploadFile")
-        }
-
-        public struct PostRequest: Encodable, Sendable {
-            /// Additional data to pass to server
-            public var additionalMetadata: String?
-            /// File to upload
-            public var file: Data?
-
-            public init(additionalMetadata: String? = nil, file: Data? = nil) {
-                self.additionalMetadata = additionalMetadata
-                self.file = file
-            }
-
-            public func encode(to encoder: Encoder) throws {
-                var values = encoder.container(keyedBy: StringCodingKey.self)
-                try values.encodeIfPresent(additionalMetadata, forKey: "additionalMetadata")
-                try values.encodeIfPresent(file, forKey: "file")
-            }
+        public func post(additionalMetadata: String? = nil, file: MultipartFile? = nil) -> Request<edgecases_multipart_formdata.APIResponse, DefaultRequestError> {
+            let multipart = MultipartFormData([.text("additionalMetadata", additionalMetadata), .file("file", file)])
+            return Request(path: path, method: "POST", body: multipart.body, headers: ["Content-Type": multipart.contentType], id: "uploadFile")
         }
     }
 }

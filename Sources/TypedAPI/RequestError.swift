@@ -26,11 +26,15 @@ public protocol RequestError: Error {
     /// Generated conformances return the documented status code for each case.
     var statusCode: Int? { get }
 
+    /// JSON field used to recover the code if a documented error fails to decode.
+    static var errorCodeProperty: String? { get }
+
     /// Fields read from the decoded, documented response body.
     var errorDetails: (code: String?, message: String?) { get }
 }
 
 extension RequestError {
+    public static var errorCodeProperty: String? { nil }
     public var errorDetails: (code: String?, message: String?) { (nil, nil) }
 
     /// The configured machine-readable code, including undocumented responses.
@@ -41,15 +45,8 @@ extension RequestError {
     /// The configured message of a documented response. Never reads raw error data.
     public var message: String? { errorDetails.message }
 
-    public var underlyingError: (any Error)? {
-        let mirror = Mirror(reflecting: self)
-        guard let child = mirror.children.first,
-              child.label == "unhandled" else { return nil }
-        return child.value as? any Error
-    }
-
-    /// Recovers the status code from an ``unhandled`` error that wraps
-    /// ``APIError/unacceptableStatusCode(_:code:)``. Generated conformances override
+    /// Recovers the status code of an underlying ``APIError``, including a
+    /// response that failed to decode. Generated conformances override
     /// this to return the documented status code for each case.
     public var statusCode: Int? {
         (underlyingError as? APIError)?.statusCode

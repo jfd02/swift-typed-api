@@ -4,7 +4,6 @@ import Foundation
 import GrammaticalNumber
 
 // TODO: Add support for common parameters and HTTP header parameteres
-// TODO: Add support for multipart form data (currently defaults to `Data`)
 // TODO: Add support for inlining body with `x-www-form-urlencoded` encoding
 // TODO: Add support for `application/json-patch+json`
 // TODO: Add in documentation additional context, e.g. "only values from 100 to 500"
@@ -511,8 +510,13 @@ extension Generator {
         }
 
         // Request body
-        if let requestBody = task.operation.requestBody, task.method != "get" {
-            let requestBody = try makeRequestBodyType(for: requestBody, method: task.method, nestedTypeName: task.makeNestedTypeName("Request"), context: context)
+        var preamble = ""
+        let request = try task.operation.requestBody?.unwrapped(in: spec)
+        if let request, task.method != "get", let parts = try multipartParts(for: request, parameters: &parameters) {
+            preamble = "let multipart = MultipartFormData([\(parts.joined(separator: ", "))])\nreturn "
+            call += ["body: multipart.body", "headers: [\"Content-Type\": multipart.contentType]"]
+        } else if let request, task.method != "get" {
+            let requestBody = try makeRequestBodyType(for: request, method: task.method, nestedTypeName: task.makeNestedTypeName("Request"), context: context)
             if requestBody.type.rawValue == "Void" {
                 // Do nothing
             } else if options.paths.inlineSimpleRequests,
@@ -534,8 +538,15 @@ extension Generator {
                 parameters.append("_ body: \(requestBody.type)\(requestBody.isOptional ? "? = nil" : "")")
                 if let entity = (requestBody.nested as? EntityDeclaration), entity.isForm {
                     call.append("body: \(templates.asURLEncodedBody(name: "body", requestBody.isOptional))")
+                    call.append("headers: [\"Content-Type\": \"application/x-www-form-urlencoded\"]")
                 } else {
                     call.append("body: body")
+                    if requestBody.type.rawValue == "String", let media = request.content.keys.first,
+                       request.content.count == 1, media.typeAndSubtype != OpenAPI.ContentType.json.typeAndSubtype {
+                        // A wildcard accepts text but is not a concrete Content-Type.
+                        let type = media.rawValue.contains("*") ? "text/plain" : media.rawValue
+                        call.append("headers: [\"Content-Type\": \(templates.stringLiteral(type))]")
+                    }
                 }
                 if let value = requestBody.nested { nested.append(value) }
             }
@@ -547,7 +558,7 @@ extension Generator {
         }
 
         // Finally, generate the output
-        let contents = "Request(\(call.joined(separator: ", ")))"
+        let contents = preamble + "Request(\(call.joined(separator: ", ")))"
 
         var output = templates.comments(for: .init(task.operation), name: "")
         let methodName = style == .operations ? makePropertyName(task.operationId).rawValue : task.method
@@ -687,14 +698,64 @@ extension Generator {
 
     // MARK: - Request Body
 
-    private typealias RequestBody = Either<OpenAPI.Reference<OpenAPI.Request>, OpenAPI.Request>
+    /// A repeated file field uses the same wire name for each file. Keep the
+    /// raw Data option for custom encodings and non-object forms.
+    private func multipartParts(for request: OpenAPI.Request, parameters: inout [String]) throws -> [String]? {
+        guard !options.paths.useDataForMultipartFormDataRequestBody,
+              request.content.count == 1, let media = request.content[.multipartForm],
+              options.paths.overriddenBodyTypes[OpenAPI.ContentType.multipartForm.rawValue] == nil,
+              let schema = try media.schema?.unwrapped(in: spec),
+              case .object(_, let object) = schema.value, !object.properties.isEmpty else { return nil }
 
-    private func makeRequestBodyType(for requestBody: RequestBody, method: String, nestedTypeName: TypeName, context: Context) throws -> BodyType {
+        func resolve(_ schema: JSONSchema) -> JSONSchema {
+            if case .reference(let ref, _) = schema.value { return componentSchema(for: ref) ?? schema }
+            return schema.singleNonNullCompositionSchema ?? schema
+        }
+
+        var parts: [String] = []
+        for (key, field) in object.properties {
+            let element: JSONSchema
+            let repeated: Bool
+            if case .array(_, let array) = resolve(field).value, let item = array.items {
+                element = resolve(item)
+                repeated = true
+            } else {
+                element = resolve(field)
+                repeated = false
+            }
+            let type: String
+            switch element.value {
+            case .string(let info, _): type = info.format.rawValue == "binary" ? "MultipartFile" : "String"
+            case .integer: type = "Int"
+            case .number: type = "Double"
+            case .boolean: type = "Bool"
+            default: throw GeneratorError("Unsupported multipart field '\(key)'. Use paths.useDataForMultipartFormDataRequestBody for custom encoding.")
+            }
+            let optional = !object.requiredProperties.contains(key)
+            var name = makePropertyName(key).rawValue
+            while name == "multipart" || name == "path" || parameters.contains(where: { $0.hasPrefix(name + ":") }) {
+                name += "Part"
+            }
+            let parameterType = repeated ? "[\(type)]" : type
+            parameters.append("\(name): \(parameterType)\(optional ? "? = nil" : "")")
+            let part = (type == "MultipartFile" ? "file" : "text") + (repeated ? "s" : "")
+            let value: String
+            if type == "MultipartFile" || type == "String" {
+                value = name
+            } else if repeated {
+                value = name + (optional ? "?" : "") + ".map { String($0) }"
+            } else {
+                value = optional ? "\(name).map { String($0) }" : "String(\(name))"
+            }
+            parts.append(".\(part)(\(templates.stringLiteral(key)), \(value))")
+        }
+        return parts
+    }
+
+    private func makeRequestBodyType(for request: OpenAPI.Request, method: String, nestedTypeName: TypeName, context: Context) throws -> BodyType {
         var context = context
         context.isDecodableNeeded = false
         context.isPatch = method == "patch"
-
-        let request = try requestBody.unwrapped(in: spec)
 
         var type = try makeBodyType(for: request.content, nestedTypeName: nestedTypeName, context: context)
         type.isOptional = !request.required
@@ -1016,16 +1077,13 @@ extension Generator {
             return nil
         }
 
-        var structuredRequestBodySupportedTypes: [OpenAPI.ContentType] = [
+        let structuredRequestBodySupportedTypes: [OpenAPI.ContentType] = [
             .json,
             .jsonapi,
             .other("application/scim+json"),
             .other("application/json"),
             .form
         ]
-        if !options.paths.useDataForMultipartFormDataRequestBody {
-            structuredRequestBodySupportedTypes.append(.multipartForm)
-        }
         if let (content, contentType) = firstContent(for: structuredRequestBodySupportedTypes) {
             let schema: JSONSchema
             switch content.schema {
@@ -1066,6 +1124,7 @@ extension Generator {
             .mp3, .anyAudio,
             .rar, .tar, .zip, .other("gzip"), .other("application/gzip"),
             .pdf,
+            .multipartForm,
             .other("application/octet-stream")
         ]) != nil {
             return BodyType("Data")

@@ -16,7 +16,7 @@ Delightful code generation for OpenAPI specs for Swift written in Swift.
 This is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). It keeps CreateAPI's OpenAPI-to-Swift generator and swaps the runtime: generated clients depend on the bundled **`TypedAPI`** module instead of [Get](https://github.com/kean/Get). The headline difference is **typed errors**:
 
 - Each operation returns `Request<Success, Failure>`, where `Failure` is a generated enum conforming to `RequestError` — one case per documented response status code, plus an `unhandled` catch-all.
-- `APIClient.send(_:)` uses Swift 6 **typed throws** (`async throws(E)`), so the concrete error type is known at the call site and you can exhaustively `catch` individual API errors.
+- Sends, uploads and downloads use Swift 6 **typed throws** (`async throws(E)`) and share retry, status validation and terminal error handling.
 - Every error exposes `statusCode` and `underlyingError`, so even a catch-all handler can log the HTTP status and the underlying transport/decoding failure.
 
 See the [Example](#example) below for what this looks like in practice, and the [CHANGELOG](./CHANGELOG.md) for the full list of fork changes.
@@ -231,6 +231,32 @@ do {
     print("Transport or decoding error: \(error)")
 }
 ```
+
+## Handling responses
+
+An HTTP response that fails to decode throws the request’s `unhandled` case with
+`APIError.invalidResponse`. It preserves the status, the configured error code
+when available, and the underlying decoding failure for diagnostics. Use
+`RequestError.message` for a documented message. A malformed response has none.
+
+Downloads started with a request decode its documented errors. Resuming from
+opaque URLSession data uses `DefaultRequestError` because no request type is
+available. Only successful downloads publish a file.
+
+## Multipart requests
+
+Set `paths.useDataForMultipartFormDataRequestBody` to `false` and generate with
+the matching TypedAPI runtime. For a multipart operation with a binary field
+named `file`, pass its bytes and metadata directly.
+
+```swift
+let file = MultipartFile(data: jpeg, fileName: "photo.jpg", mimeType: "image/jpeg")
+let response = try await client.send(Paths.photos.post(file: file))
+```
+
+The generated request supplies the form boundary and headers. Binary arrays
+accept `[MultipartFile]`. Each file uses the same field name. Use raw `Data`
+for custom encodings or nested multipart objects.
 
 ## Acknowledgements
 

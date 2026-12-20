@@ -8,19 +8,20 @@ import FoundationNetworking
 #endif
 
 // A simple URLSession wrapper adding async/await APIs compatible with older platforms.
-final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate, @unchecked Sendable {
+final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate {
     private let handlers = TaskHandlersDictionary()
 
-    var userSessionDelegate: URLSessionDelegate? {
-        didSet {
-            userTaskDelegate = userSessionDelegate as? URLSessionTaskDelegate
-            userDataDelegate = userSessionDelegate as? URLSessionDataDelegate
-            userDownloadDelegate = userSessionDelegate as? URLSessionDownloadDelegate
-        }
+    private let userSessionDelegate: URLSessionDelegate?
+    private let userTaskDelegate: URLSessionTaskDelegate?
+    private let userDataDelegate: URLSessionDataDelegate?
+    private let userDownloadDelegate: URLSessionDownloadDelegate?
+
+    init(delegate: URLSessionDelegate?) {
+        userSessionDelegate = delegate
+        userTaskDelegate = delegate as? URLSessionTaskDelegate
+        userDataDelegate = delegate as? URLSessionDataDelegate
+        userDownloadDelegate = delegate as? URLSessionDownloadDelegate
     }
-    private var userTaskDelegate: URLSessionTaskDelegate?
-    private var userDataDelegate: URLSessionDataDelegate?
-    private var userDownloadDelegate: URLSessionDownloadDelegate?
 
     private static let downloadDirectoryURL: URL = {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("com.github.kean.get/Downloads/")
@@ -28,45 +29,35 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
         return url
     }()
 
-    func startDataTask(_ task: URLSessionDataTask, session: URLSession, delegate: URLSessionDataDelegate?) async throws -> Response<Data> {
+    func startDataTask(_ task: URLSessionDataTask, delegate: URLSessionTaskDelegate?) async throws -> Response<Data> {
         try await withTaskCancellationHandler(operation: {
-            try await withUnsafeThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { continuation in
                 let handler = DataTaskHandler(delegate: delegate)
                 handler.completion = { continuation.resume(with: $0) }
                 self.handlers[task] = handler
 
-                task.resume()
+                if Task.isCancelled { task.cancel() } else { task.resume() }
             }
         }, onCancel: {
-            task.cancel()
+            // A cancellation before registration is handled above. Cancelling
+            // an unregistered task can race the completion delegate.
+            if self.handlers[task] != nil { task.cancel() }
         })
     }
 
-    func startDownloadTask(_ task: URLSessionDownloadTask, session: URLSession, delegate: URLSessionDownloadDelegate?) async throws -> Response<URL> {
+    func startDownloadTask(_ task: URLSessionDownloadTask, delegate: URLSessionDownloadDelegate?) async throws -> Response<URL> {
         try await withTaskCancellationHandler(operation: {
-            try await withUnsafeThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { continuation in
                 let handler = DownloadTaskHandler(delegate: delegate)
                 handler.completion = { continuation.resume(with: $0) }
                 self.handlers[task] = handler
 
-                task.resume()
+                if Task.isCancelled { task.cancel() } else { task.resume() }
             }
         }, onCancel: {
-            task.cancel()
-        })
-    }
-
-    func startUploadTask(_ task: URLSessionUploadTask, session: URLSession, delegate: URLSessionTaskDelegate?) async throws -> Response<Data> {
-        try await withTaskCancellationHandler(operation: {
-            try await withUnsafeThrowingContinuation { continuation in
-                let handler = DataTaskHandler(delegate: delegate)
-                handler.completion = { continuation.resume(with: $0) }
-                self.handlers[task] = handler
-
-                task.resume()
-            }
-        }, onCancel: {
-            task.cancel()
+            // A cancellation before registration is handled above. Cancelling
+            // an unregistered task can race the completion delegate.
+            if self.handlers[task] != nil { task.cancel() }
         })
     }
 
@@ -113,10 +104,9 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
             }
         case let handler as DownloadTaskHandler:
             if let location = handler.location, let response = task.response, error == nil {
-                let response = Response(value: location, data: Data(), response: response, task: task, metrics: handler.metrics)
-                handler.completion?(.success(response))
+                handler.completion?(.success(Response(value: location, data: handler.errorData, response: response, task: task, metrics: handler.metrics)))
             } else {
-                handler.completion?(.failure(error ?? URLError(.unknown)))
+                handler.completion?(.failure(error ?? handler.fileError ?? URLError(.unknown)))
             }
         default:
             break
@@ -135,7 +125,7 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
 #endif
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
 #if os(Linux)
         handlers[task]?.delegate?.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler) ??
         userTaskDelegate?.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler) ??
@@ -165,7 +155,7 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
 #endif
 #endif
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
 #if os(Linux)
         handlers[task]?.delegate?.urlSession(session, task: task, didReceive: challenge, completionHandler: completionHandler) ??
         userTaskDelegate?.urlSession(session, task: task, didReceive: challenge, completionHandler: completionHandler) ??
@@ -177,7 +167,7 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
 #endif
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, willBeginDelayedRequest request: URLRequest, completionHandler: @escaping (URLSession.DelayedRequestDisposition, URLRequest?) -> Void) {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willBeginDelayedRequest request: URLRequest, completionHandler: @escaping @Sendable (URLSession.DelayedRequestDisposition, URLRequest?) -> Void) {
 #if os(Linux)
         handlers[task]?.delegate?.urlSession(session, task: task, willBeginDelayedRequest: request, completionHandler: completionHandler) ??
         userTaskDelegate?.urlSession(session, task: task, willBeginDelayedRequest: request, completionHandler: completionHandler) ??
@@ -201,7 +191,7 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
 
     // MARK: - URLSessionDataDelegate
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
 #if os(Linux)
         (handlers[dataTask] as? DataTaskHandler)?.dataDelegate?.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler) ??
         userDataDelegate?.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler) ??
@@ -240,10 +230,10 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
     }
 #endif
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, willCacheResponse proposedResponse: CachedURLResponse, completionHandler: @escaping (CachedURLResponse?) -> Void) {
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, willCacheResponse proposedResponse: CachedURLResponse, completionHandler: @escaping @Sendable (CachedURLResponse?) -> Void) {
 #if os(Linux)
         (handlers[dataTask] as? DataTaskHandler)?.dataDelegate?.urlSession(session, dataTask: dataTask, willCacheResponse: proposedResponse, completionHandler: completionHandler) ??
-        userDataDelegate?.urlSession(session, dataTask: dataTask, willCacheResponse: proposedResponse, completionHandler: completionHandler)
+        userDataDelegate?.urlSession(session, dataTask: dataTask, willCacheResponse: proposedResponse, completionHandler: completionHandler) ??
         completionHandler(proposedResponse)
 #else
         (handlers[dataTask] as? DataTaskHandler)?.dataDelegate?.urlSession?(session, dataTask: dataTask, willCacheResponse: proposedResponse, completionHandler: completionHandler) ??
@@ -256,10 +246,23 @@ final class DataLoader: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let handler = (handlers[downloadTask] as? DownloadTaskHandler)
+        // URLSession removes the temporary file after this callback. Only
+        // successful downloads should leave a file or notify file consumers.
+        guard let status = (downloadTask.response as? HTTPURLResponse)?.statusCode,
+              (200..<300).contains(status) else {
+            handler?.location = location
+            handler?.errorData = (try? Data(contentsOf: location, options: .mappedIfSafe)) ?? Data()
+            return
+        }
         let downloadsURL = DataLoader.downloadDirectoryURL
-        try? FileManager.default.createDirectory(at: downloadsURL, withIntermediateDirectories: true, attributes: nil)
         let newLocation = downloadsURL.appendingPathComponent(location.lastPathComponent)
-        try? FileManager.default.moveItem(at: location, to: newLocation)
+        do {
+            try FileManager.default.createDirectory(at: downloadsURL, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: location, to: newLocation)
+        } catch {
+            handler?.fileError = error
+            return
+        }
         handler?.location = newLocation
         handler?.downloadDelegate?.urlSession(session, downloadTask: downloadTask, didFinishDownloadingTo: newLocation)
         userDownloadDelegate?.urlSession(session, downloadTask: downloadTask, didFinishDownloadingTo: newLocation)
@@ -316,6 +319,8 @@ private final class DownloadTaskHandler: TaskHandler {
     let downloadDelegate: URLSessionDownloadDelegate?
     var completion: Completion?
     var location: URL?
+    var errorData = Data()
+    var fileError: Error?
 
     init(delegate: URLSessionDownloadDelegate?) {
         self.downloadDelegate = delegate
@@ -327,11 +332,6 @@ private final class DownloadTaskHandler: TaskHandler {
 
 protocol OptionalDecoding {}
 
-struct DataLoaderError: Error {
-    let task: URLSessionTask
-    let error: Error
-}
-
 extension OperationQueue {
     static func serial() -> OperationQueue {
         let queue = OperationQueue()
@@ -342,39 +342,12 @@ extension OperationQueue {
 
 extension Optional: OptionalDecoding {}
 
-func encode(_ value: some Encodable, using encoder: JSONEncoder) async throws -> Data? {
-    if let data = value as? Data {
-        return data
-    } else if let string = value as? String {
-        return string.data(using: .utf8)
-    } else {
-        return try await Task.detached {
-            try encoder.encode(value)
-        }.value
-    }
-}
-
-func decode<T: Decodable>(_ data: Data, using decoder: JSONDecoder) async throws -> T {
-    if data.isEmpty, T.self is OptionalDecoding.Type {
-        return Optional<Decodable>.none as! T
-    } else if T.self == Data.self {
-        return data as! T
-    } else if T.self == String.self {
-        guard let string = String(data: data, encoding: .utf8) else {
-            throw URLError(.badServerResponse)
-        }
-        return string as! T
-    } else {
-        return try await Task.detached {
-            try decoder.decode(T.self, from: data)
-        }.value
-    }
-}
-
 /// With iOS 16, there is now a delegate method (`didCreateTask`) that gets
 /// called outside of the session's delegate queue, which means that the access
 /// needs to be synchronized.
-private final class TaskHandlersDictionary {
+// The lock protects registration and lookup. The session's serial delegate
+// queue owns the mutable response state after a task starts.
+private final class TaskHandlersDictionary: @unchecked Sendable {
     private let lock = NSLock()
     private var handlers = [URLSessionTask: TaskHandler]()
 

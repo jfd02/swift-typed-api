@@ -109,6 +109,7 @@ struct APIErrorBody: Codable, Equatable {
 
 /// Mirrors the shape of a generated `RequestError` enum.
 enum PetError: RequestError {
+    static var errorCodeProperty: String? { "code" }
     case conflict(APIErrorBody)
     case notFound
     case unhandled(any Error)

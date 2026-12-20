@@ -771,6 +771,9 @@ final class Templates {
         """
 
         var members = [caseDecls.joined(separator: "\n"), decodeMethod, statusCode, underlyingError]
+        if let codeProperty {
+            members.append("\(access)static var errorCodeProperty: String? { \(stringLiteral(codeProperty)) }")
+        }
         if !details.isEmpty {
             members.append("""
             \(access)var errorDetails: (code: String?, message: String?) {
@@ -835,10 +838,12 @@ final class Templates {
         return ""
     }
 
-    private func stringLiteral(_ value: String) -> String {
+    func stringLiteral(_ value: String) -> String {
         let escaped = value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\n", with: "\\n")
         return "\"\(escaped)\""
     }
 
