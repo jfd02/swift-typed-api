@@ -9,18 +9,17 @@ Your contributions are always appreciated! To make it easier for both you and th
 
 ## Bug Reports
 
-If you have ran into an issue using CreateAPI, when creating an issue on GitHub, please make sure that you include the following information:
+Include the following details in your GitHub issue.
 
-- The version of CreateAPI that you were using
-- A reproducible example including the schema, the config and the options that you passed to the generate command
+- The Swift Typed API version or Git revision you used
+- A minimal schema, configuration, and generator command that reproduce the issue
+- The expected result and what happened instead
 
-When the instructions are clear and its easy for a maintainer to reproduce the issue, it makes it easier for everybody to find a solution.
-
-While its not required, if you can reproduce the issue in the existing tests  and open a draft Pull Request that demonstrates the issue, that is even better! You don't have to know how to fix it, but its a great start.
+A failing test in a draft pull request is also welcome.
 
 ## Feature Requests
 
-We want CreateAPI to be full of rich and useful features. If you have an idea, please open an issue to start a discussion!
+If you have an idea, please open an issue to start a discussion!
 
 ## Pull Requests
 
@@ -72,11 +71,11 @@ If you can predict that there might be questions/confusion/concern about anythin
 
 ## Releasing
 
-When releasing a new version of CreateAPI, be sure to follow the steps outlined below:
+To release Swift Typed API, follow these steps.
 
 - [ ] Ensure that the `main` branch checks are passing.
 - [ ] Update the [version number](https://github.com/jfd02/swift-typed-api/blob/main/Sources/CreateAPI/CreateAPI.swift#L8).
-- [ ] Update the `create-api generate --help` output in **README.md** if it has changed.
+- [ ] Run the [README example](./README.md#installation) and check that the generated package builds.
 - [ ] Update [CHANGELOG.md](./CHANGELOG.md).
   - Use the GitHub generated release notes as a base. Be sure to cleanup the PR links.
 - [ ] Create a GitHub Release.
@@ -98,4 +97,4 @@ When releasing a new version of CreateAPI, be sure to follow the steps outlined 
 
 ---
 
-Thanks again for contributing to CreateAPI!
+Thanks again for contributing to Swift Typed API!

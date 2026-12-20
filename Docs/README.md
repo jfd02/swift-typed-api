@@ -1,10 +1,10 @@
-# Documentation
+# Swift Typed API documentation
 
-Here you can find documentation specific for using CreateAPI.
-
-- [Tutorial: Generating an API with CreateAPI](./Tutorial.md)
-- [Configuration Options](./ConfigOptions.md)
-- [Swift Package Plugins](./SwiftPackagePlugins.md)
+- [Generate a Swift package with the Notes example](../README.md#installation)
+- [Requests and responses](./Requests.md)
+- [Configuration options](./ConfigOptions.md)
 - [Dependencies](./Dependencies.md)
-- [OpenAPI Support](./OpenAPISupport.md)
-- [Advanced Setup](./AdvancedSetup.md)
+- [OpenAPI support](./OpenAPISupport.md)
+- [Petstore tutorial](./Tutorial.md)
+- [Swift package plugins](./SwiftPackagePlugins.md)
+- [Advanced setup](./AdvancedSetup.md)

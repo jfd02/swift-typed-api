@@ -1,0 +1,4 @@
+module: NotesAPI
+paths:
+  errorCodeProperty: code
+  errorMessageProperty: message

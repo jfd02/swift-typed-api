@@ -1,0 +1,58 @@
+openapi: 3.1.0
+info:
+  title: Notes
+  version: 1.0.0
+paths:
+  /notes/{id}:
+    patch:
+      operationId: updateNote
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotePatch"
+      responses:
+        "200":
+          description: Updated note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "404":
+          description: Note not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteNotFound"
+components:
+  schemas:
+    Note:
+      type: object
+      required: [id, title]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+    NotePatch:
+      type: object
+      properties:
+        title:
+          type: [string, "null"]
+          description: Omit to keep the title or send null to reset it to the default.
+    NoteNotFound:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          const: note_not_found
+        message:
+          type: string
