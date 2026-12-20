@@ -29,6 +29,34 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(response.statusCode, 200)
     }
 
+    func testOptionalSuccessHandlesEmptyAndPopulatedResponses() async throws {
+        let client = MockURLProtocol.makeClient()
+        let request = Request<Pet?, PetError>(path: "/pets/1")
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 204)) }
+        let empty = try await client.send(request)
+        XCTAssertEqual(empty.statusCode, 204)
+        XCTAssertNil(empty.value)
+
+        let pet = Pet(id: 1, name: "Fido")
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 200, data: jsonData(pet))) }
+        let json = try await client.send(request)
+        XCTAssertEqual(json.value, pet)
+
+        let text = "plain \"text\""
+        MockURLProtocol.responder = { _ in
+            .success(.init(statusCode: 200, data: Data(text.utf8), headers: ["Content-Type": "text/plain"]))
+        }
+        let plain = try await client.send(request.withResponse(String?.self))
+        XCTAssertEqual(plain.value, text)
+
+        let bytes = Data([0, 0xff, 42])
+        MockURLProtocol.responder = { _ in
+            .success(.init(statusCode: 200, data: bytes, headers: ["Content-Type": "application/octet-stream"]))
+        }
+        let binary = try await client.send(request.withResponse(Data?.self))
+        XCTAssertEqual(binary.value, bytes)
+    }
+
     func testVoidResponseSucceeds() async throws {
         MockURLProtocol.responder = { _ in .success(.init(statusCode: 204)) }
 

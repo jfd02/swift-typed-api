@@ -15,8 +15,10 @@ func decode<T: Decodable & Sendable>(_ data: Data, mimeType: String?, using deco
     if data.isEmpty, T.self is OptionalDecoding.Type {
         return Optional<Decodable>.none as! T
     }
-    if T.self == Data.self { return data as! T }
-    if T.self == String.self, !isJSON(mimeType ?? "") {
+    // A response may have a body on one success status and none on another.
+    // Optional wrapping must preserve the wire format of the populated case.
+    if T.self == Data.self || T.self == Data?.self { return data as! T }
+    if T.self == String.self || T.self == String?.self, !isJSON(mimeType ?? "") {
         guard let string = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }
         return string as! T
     }
