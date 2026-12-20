@@ -378,6 +378,39 @@ final class ErrorCodeTests: XCTestCase {
         """#)
     }
 
+    func testBinaryRequestsKeepTheDeclaredMediaType() throws {
+        let yaml = """
+        openapi: '3.1.0'
+        info: {title: Files, version: '1'}
+        paths:
+          /files:
+            post:
+              requestBody:
+                required: true
+                content:
+                  application/octet-stream:
+                    schema: {type: string, format: binary}
+              responses:
+                '204': {description: Success}
+            put:
+              requestBody:
+                content:
+                  image/png:
+                    schema: {type: string, format: binary}
+              responses:
+                '204': {description: Success}
+        """
+        let options = try GenerateOptions(data: nil) { $0.module = "ErrorCodes" }
+        try run(generate(yaml, options: options), assertions: #"""
+        let bytes = Data([0, 255, 42])
+        let file = Paths.files.post(bytes)
+        precondition(file.headers?["Content-Type"] == "application/octet-stream")
+        precondition(file.body as? Data == bytes)
+        precondition(Paths.files.put(bytes).headers?["Content-Type"] == "image/png")
+        precondition(Paths.files.put().headers == nil)
+        """#)
+    }
+
     func testVendorJSONRequestsKeepTheMediaTypeAndCanOmitAnOptionalBody() throws {
         let yaml = """
         openapi: '3.1.0'

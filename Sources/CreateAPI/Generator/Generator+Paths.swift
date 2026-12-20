@@ -576,11 +576,7 @@ extension Generator {
                 }
                 if let value = requestBody.nested { nested.append(value) }
             }
-            if requestBody.type.rawValue != "Void", let media = requestBody.mediaType,
-               media.rawValue != OpenAPI.ContentType.json.rawValue,
-               requestBody.type.rawValue == "String" || media.isJSONMediaType || media.typeAndSubtype == OpenAPI.ContentType.form.typeAndSubtype {
-                // A wildcard accepts text but is not a concrete Content-Type.
-                let type = media.rawValue.contains("*") ? "text/plain" : media.rawValue
+            if let type = requestBody.contentTypeHeader {
                 let condition = requestBody.isOptional ? "\(bodyName) == nil ? nil : " : ""
                 call.append("headers: \(condition)[\"Content-Type\": \(templates.stringLiteral(type))]")
             }
@@ -1139,6 +1135,17 @@ extension Generator {
         var mediaType: OpenAPI.ContentType?
         var isOptional = false
 
+        var contentTypeHeader: String? {
+            guard type.rawValue != "Void", let mediaType,
+                  mediaType.rawValue != OpenAPI.ContentType.json.rawValue else { return nil }
+            // The caller supplies the boundary for raw multipart bodies.
+            if mediaType.typeAndSubtype == OpenAPI.ContentType.multipartForm.typeAndSubtype { return nil }
+            if mediaType.typeAndSubtype.contains("*") {
+                return type.rawValue == "String" ? "text/plain" : nil
+            }
+            return mediaType.rawValue
+        }
+
         var isFormObject: Bool {
             mediaType?.typeAndSubtype == OpenAPI.ContentType.form.typeAndSubtype &&
                 type.rawValue != "String" && type.rawValue != "Data"
@@ -1213,16 +1220,16 @@ extension Generator {
         if let (_, contentType) = firstContent(for: [.css, .csv, .form, .html, .javascript, .txt, .xml, .yaml, .anyText, .other("application/jwt"), .other("image/svg+xml"), .other("text/xml"), .other("plain/text")]) {
             return BodyType("String", mediaType: contentType)
         }
-        if firstContent(for: [
-            .bmp, .jpg, .tif, .anyImage, .other("image/jpg"),
+        if let (_, contentType) = firstContent(for: [
+            .bmp, .jpg, .png, .tif, .anyImage, .other("image/jpg"),
             .mov, .mp4, .mpg, .anyVideo,
             .mp3, .anyAudio,
             .rar, .tar, .zip, .other("gzip"), .other("application/gzip"),
             .pdf,
             .multipartForm,
             .other("application/octet-stream")
-        ]) != nil {
-            return BodyType("Data")
+        ]) {
+            return BodyType("Data", mediaType: contentType)
         }
         if let (content, contentType) = firstContent(for: [.any]) {
             if case .b(let schema) = content.schema, case .string = schema.value {

@@ -4,6 +4,8 @@ This project is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). I
 
 ## Unreleased
 
+- **Binary requests.** Generated uploads preserve the declared media type, including `application/octet-stream` and `image/png`. Optional uploads omit the header when no body is supplied.
+
 - **Request URLs.** Preserve existing query fields and encode literal plus signs in queries and forms. Generated routes support multiple placeholders in a segment and distinguish path, query and body arguments with overlapping names.
 - **Request encoding.** Referenced form objects use URL encoding. Session media headers are matched case-insensitively.
 
