@@ -178,6 +178,7 @@ extension Generator {
         var commonIndices = 0
         for index in spec.paths.keys[0].components.indices {
             let component = spec.paths.keys[0].components[index]
+            if component.contains("{") { return commonIndices }
             for key in spec.paths.keys {
                 guard key.components.indices.contains(index),
                       key.components[index] == component else {
@@ -257,8 +258,6 @@ extension Generator {
     // MARK: - Paths (Rest)
 
     private func makePath(job: JobGenerateRest) throws -> String {
-        let parameterName = getPathParameterName(from: job.component)
-
         let parents = Array(job.components.dropLast().map(makePathName))
         let extensionOf = ([options.paths.namespace] + parents.map(\.rawValue)).joined(separator: ".")
 
@@ -266,20 +265,26 @@ extension Generator {
         let operations = job.isSubpath ? [] : try makeOperations(for: job.path, item: job.item, context: context)
         let generatedType = templates.pathEntity(name: job.type.rawValue, subpath: job.path.rawValue, operations: operations)
 
-        let parameter = try parameterName.map { try getPathParameter(item: job.item, name: $0) }
+        var names = ParameterNames()
+        let parameters = try pathParameterNames(in: job.component).map { key in
+            let name = names.claim(makePropertyName(key), suffix: "Path")
+            return try getPathParameter(item: job.item, key: key, name: name)
+        }
         let path = job.isTopLevel ? job.path.rawValue : "/\(job.component)"
-        return templates.pathExtension(of: extensionOf, component: job.component.isEmpty ? "root" : job.component, type: job.type, isTopLevel: job.isTopLevel, path: path, parameter: parameter, contents: generatedType)
+        return templates.pathExtension(of: extensionOf, component: job.component.isEmpty ? "root" : job.component, type: job.type, isTopLevel: job.isTopLevel, path: path, parameters: parameters, contents: generatedType)
     }
 
     private func makePathName(for component: String) -> TypeName {
         if component.isEmpty {
             return TypeName("Root")
         }
-        if let parameter = getPathParameterName(from: component) {
+        let keys = pathParameterNames(in: component)
+        if let parameter = keys.first {
             func makeType(for input: String) -> TypeName {
                 // Remove ticks from types like `Type`. Maybe use a different techinque?
                 TypeName("With" + makeTypeName(input).rawValue.trimmingCharacters(in: CharacterSet(charactersIn: "`")))
             }
+            if keys.count > 1 { return makeType(for: keys.joined(separator: "-and-")) }
             if parameter.count == component.count - 2 {
                 return makeType(for: parameter)
             } else {
@@ -291,18 +296,18 @@ extension Generator {
 
     // MARK: - Path Parameters
 
-    private func getPathParameter(item: OpenAPI.PathItem, name: String) throws -> PathParameter {
-        let parameters = item.parameters + item.allOperations.flatMap { $0.1.parameters }
+    private func getPathParameter(item: OpenAPI.PathItem, key: String, name: PropertyName) throws -> PathParameter {
+        let parameters = item.allOperations.flatMap { $0.1.parameters } + item.parameters
         let parameter = try parameters
             .map { try $0.unwrapped(in: spec) }
-            .first { $0.context.inPath && $0.name == name }
+            .first { $0.context.inPath && $0.name == key }
         let type: TypeIdentifier
         if let parameter = parameter {
             type = try getPathParameterType(for: parameter)
         } else {
             type = .builtin("String")
         }
-        return PathParameter(key: name, name: makePropertyName(name), type: type)
+        return PathParameter(key: key, name: name, type: type)
     }
 
     private func getPathParameterType(for parameter: OpenAPI.Parameter) throws -> TypeIdentifier {
@@ -352,22 +357,33 @@ extension Generator {
         }
     }
 
-    private func getPathParameters(for item: OpenAPI.PathItem, _ operation: OpenAPI.Operation) throws -> [PathParameter] {
-        let parameters = try (item.parameters + operation.parameters)
-            .compactMap { try $0.unwrapped(in: spec) }
-            .filter { $0.context.inPath }
-        return try parameters.map {
-            let type = try getPathParameterType(for: $0)
-            return PathParameter(key: $0.name, name: makePropertyName($0.name), type: type)
+    /// Deduplicate repeated placeholders, preserving their order in the component.
+    private func pathParameterNames(in component: String) -> [String] {
+        var keys: [String] = []
+        var rest = component[...]
+        while let start = rest.firstIndex(of: "{"), let end = rest[start...].firstIndex(of: "}") {
+            let key = String(rest[rest.index(after: start)..<end])
+            if !keys.contains(key) { keys.append(key) }
+            rest = rest[rest.index(after: end)...]
         }
+        return keys
     }
 
-    private func getPathParameterName(from component: String) -> String? {
-        guard let from = component.firstIndex(of: "{"),
-              let to = component.firstIndex(of: "}") else {
-                  return nil
-              }
-        return String(component[component.index(after: from)..<to])
+    /// Different OpenAPI locations and wire spellings can share a Swift identifier.
+    private struct ParameterNames {
+        private var used: Set<PropertyName> = []
+
+        mutating func claim(_ name: PropertyName, suffix: String) -> PropertyName {
+            if used.insert(name).inserted { return name }
+            let base = name.accessor + suffix
+            var candidate = PropertyName(base)
+            var index = 2
+            while !used.insert(candidate).inserted {
+                candidate = PropertyName(base + String(index))
+                index += 1
+            }
+            return candidate
+        }
     }
 
     // MARK: - Paths (Operation)
@@ -434,25 +450,28 @@ extension Generator {
         }
 
         var parameters: [String] = []
+        var names = ParameterNames()
         var call: [String] = []
         var nested: [Declaration] = []
 
-        // Add `path` parameter to the call
-        switch style {
-        case .operations:
+        if style == .operations {
             var path = task.path.rawValue
-            for parameter in try getPathParameters(for: task.item, task.operation) {
-                if let range = path.range(of: "{\(parameter.key)}") {
-                    path.replaceSubrange(range, with: parameter.interpolation)
-                    parameters.append("\(parameter.name): \(parameter.type)")
-                }
+            let definitions = try (task.operation.parameters + task.item.parameters)
+                .map { try $0.unwrapped(in: spec) }
+                .filter { $0.context.inPath }
+                .removingDuplicates(by: \.name)
+            for definition in definitions {
+                let placeholder = "{\(definition.name)}"
+                guard path.contains(placeholder) else { continue }
+                let name = names.claim(makePropertyName(definition.name), suffix: "Path")
+                let parameter = try PathParameter(key: definition.name, name: name, type: getPathParameterType(for: definition))
+                path = path.replacingOccurrences(of: placeholder, with: parameter.interpolation)
+                parameters.append("\(name): \(parameter.type)")
             }
             if path.contains("{") {
                 throw GeneratorError("One or more path parameters for \(task.operationId) is missing")
             }
             call.append("path: \"\(path)\"")
-        case .rest:
-            call.append("path: path") // Already provided by the wrapping type
         }
 
         // Add the `method` parameter to the call
@@ -472,12 +491,15 @@ extension Generator {
         }
 
         // Query parameters
-        let query = try (task.operation.parameters + task.item.parameters).compactMap {
+        var query = try (task.operation.parameters + task.item.parameters).compactMap {
             try makeQueryParameter(for: $0, context: context)
-        }.removingDuplicates(by: \.name)
+        }.removingDuplicates(by: \.key)
         if query.isEmpty {
             // Do nothing
         } else if options.paths.inlineSimpleQueryParameters && query.count <= options.paths.simpleQueryParametersThreshold && (style == .rest || query.allSatisfy { $0.nested == nil }) {
+            for index in query.indices {
+                query[index].name = names.claim(query[index].name, suffix: "Query")
+            }
             for item in query {
                 parameters.append("\(item.name): \(item.type)\(item.isOptional ? "? = nil" : "")")
             }
@@ -498,8 +520,13 @@ extension Generator {
             let type = task.makeNestedTypeName("Parameters")
 
             let isOptional = query.allSatisfy { $0.isOptional }
-            parameters.append("parameters: \(type)\(isOptional ? "? = nil" : "")")
-            call.append("query: parameters\(isOptional ? "?" : "").asQuery")
+            let name = names.claim(PropertyName("parameters"), suffix: "Query")
+            parameters.append("\(name): \(type)\(isOptional ? "? = nil" : "")")
+            call.append("query: \(name)\(isOptional ? "?" : "").asQuery")
+            var fields = ParameterNames()
+            for index in query.indices {
+                query[index].name = fields.claim(query[index].name, suffix: "Query")
+            }
 
             let entity = EntityDeclaration(name: type, type: .object, metadata: .init(nil), isForm: true)
             entity.isRenderedAsStruct = true
@@ -522,6 +549,7 @@ extension Generator {
             call.append("multipart: MultipartFormData(\(label)[\(form.parts.joined(separator: ", "))])")
         } else if let request, task.method != "get" {
             let requestBody = try makeRequestBodyType(for: request, method: task.method, nestedTypeName: task.makeNestedTypeName("Request"), context: context)
+            let bodyName = names.claim(PropertyName("body"), suffix: "Value").rawValue
             if requestBody.type.rawValue == "Void" {
                 // Do nothing
             } else if options.paths.inlineSimpleRequests, !requestBody.isOptional,
@@ -540,11 +568,11 @@ extension Generator {
                     call.append("body: [\"\(property.key)\": \(property.name)]")
                 }
             } else {
-                parameters.append("_ body: \(requestBody.type)\(requestBody.isOptional ? "? = nil" : "")")
-                if let entity = (requestBody.nested as? EntityDeclaration), entity.isForm {
-                    call.append("body: \(templates.asURLEncodedBody(name: "body", requestBody.isOptional))")
+                parameters.append("_ \(bodyName): \(requestBody.type)\(requestBody.isOptional ? "? = nil" : "")")
+                if requestBody.isFormObject {
+                    call.append("body: \(templates.asURLEncodedBody(name: bodyName, requestBody.isOptional))")
                 } else {
-                    call.append("body: body")
+                    call.append("body: \(bodyName)")
                 }
                 if let value = requestBody.nested { nested.append(value) }
             }
@@ -553,9 +581,16 @@ extension Generator {
                requestBody.type.rawValue == "String" || media.isJSONMediaType || media.typeAndSubtype == OpenAPI.ContentType.form.typeAndSubtype {
                 // A wildcard accepts text but is not a concrete Content-Type.
                 let type = media.rawValue.contains("*") ? "text/plain" : media.rawValue
-                let condition = requestBody.isOptional ? "body == nil ? nil : " : ""
+                let condition = requestBody.isOptional ? "\(bodyName) == nil ? nil : " : ""
                 call.append("headers: \(condition)[\"Content-Type\": \(templates.stringLiteral(type))]")
             }
+        }
+
+        // Only qualify the stored route when a parameter shadows it.
+        if style == .rest {
+            let path = parameters.contains { $0.hasPrefix("path:") } ? "self.path" : "path"
+            call.insert("path: \(path)", at: 0)
+            withoutBody?.call.insert("path: \(path)", at: 0)
         }
 
         // Add `id`
@@ -1104,6 +1139,11 @@ extension Generator {
         var mediaType: OpenAPI.ContentType?
         var isOptional = false
 
+        var isFormObject: Bool {
+            mediaType?.typeAndSubtype == OpenAPI.ContentType.form.typeAndSubtype &&
+                type.rawValue != "String" && type.rawValue != "Data"
+        }
+
         init(_ name: String, mediaType: OpenAPI.ContentType? = nil) {
             self.init(type: TypeName(name), mediaType: mediaType)
         }
@@ -1167,9 +1207,7 @@ extension Generator {
                 context.isFormEncoding = true
             }
             let property = try makeProperty(key: nestedTypeName.rawValue, schema: schema, isRequired: true, in: context)
-            if !isForm {
-                setNeedsEncodable(for: property.type)
-            }
+            setNeedsEncodable(for: property.type)
             return BodyType(type: property.type.name, nested: property.nested, mediaType: contentType)
         }
         if let (_, contentType) = firstContent(for: [.css, .csv, .form, .html, .javascript, .txt, .xml, .yaml, .anyText, .other("application/jwt"), .other("image/svg+xml"), .other("text/xml"), .other("plain/text")]) {

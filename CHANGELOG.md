@@ -4,6 +4,9 @@ This project is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). I
 
 ## Unreleased
 
+- **Request URLs.** Preserve existing query fields and encode literal plus signs in queries and forms. Generated routes support multiple placeholders in a segment and distinguish path, query and body arguments with overlapping names.
+- **Request encoding.** Referenced form objects use URL encoding. Session media headers are matched case-insensitively.
+
 - **Response matching.** Exact statuses take priority over ranges and `default` in any document order. Error decoding handles plain text, binary data and structured JSON such as `application/problem+json`.
 - **Optional bodies.** Operations with both empty and populated success responses now return an optional value. Optional single-field request bodies can be omitted even when the field itself is required.
 

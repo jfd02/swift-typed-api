@@ -184,19 +184,17 @@ final class Templates {
             properties.allSatisfy({ !$0.explode || $0.type.isBuiltin }) {
             encoderParameters.append("explode: false")
         }
-        let statements = properties.map { asQuery($0, encoderParameters: encoderParameters) }
+        var encoder = "encoder"
+        while properties.contains(where: { $0.name.rawValue == encoder }) { encoder += "Value" }
+        let statements = properties.map { asQuery($0, encoder: encoder, encoderParameters: encoderParameters) }
         return """
-        let encoder = URLQueryEncoder(\(encoderParameters.joined(separator: ", ")))
+        let \(encoder) = URLQueryEncoder(\(encoderParameters.joined(separator: ", ")))
         \(statements.joined(separator: "\n"))
-        return encoder.items
+        return \(encoder).items
         """
     }
 
-    private func asQuery(_ property: Property) -> String {
-        asQuery(property, encoderParameters: [])
-    }
-
-    private func asQuery(_ property: Property, encoderParameters: [String] = []) -> String {
+    private func asQuery(_ property: Property, encoder: String = "encoder", encoderParameters: [String] = []) -> String {
         var parameters: [String] = []
         if !property.explode && !encoderParameters.contains("explode: false") { parameters.append("explode: false") }
         switch property.style {
@@ -205,8 +203,8 @@ final class Templates {
         case .deepObject: parameters.append("isDeepObject: true")
         default: break // Do nothing
         }
-        parameters = [property.name.rawValue, "forKey: \"\(property.key)\""] + parameters
-        return "encoder.encode(\(parameters.joined(separator: ", ")))"
+        parameters = [property.name.rawValue, "forKey: \(stringLiteral(property.key))"] + parameters
+        return "\(encoder).encode(\(parameters.joined(separator: ", ")))"
     }
 
     private func delimeter(for style: OpenAPI.Parameter.SchemaContext.Style?) -> String {
@@ -258,17 +256,16 @@ final class Templates {
     func asKeyValuePairs(_ properties: [Property]) -> String {
         let pairs: [String] = properties.map {
             let value = $0.type.isString ? $0.name.rawValue : "String(\($0.name))"
-            return "(\"\($0.key)\", \(value))"
+            return "(\(stringLiteral($0.key)), \(value))"
         }
         return "[\(pairs.joined(separator: ", "))]"
     }
 
     func asURLEncodedBody(name: String, _ isOptional: Bool) -> String {
         if isOptional {
-            return "\(name).map(URLQueryEncoder.encode)?.percentEncodedQuery"
-        } else {
-            return "URLQueryEncoder.encode(\(name)).percentEncodedQuery"
+            return "\(name).map { URLQueryString.encode(URLQueryEncoder.encode($0).items) }"
         }
+        return "URLQueryString.encode(URLQueryEncoder.encode(\(name)).items)"
     }
 
     // MARK: Init
@@ -668,15 +665,22 @@ final class Templates {
         """
     }
 
-    func pathExtension(of extensionOf: String, component: String, type: TypeName, isTopLevel: Bool, path: String, parameter: PathParameter?, contents: String) -> String {
+    func pathExtension(of extensionOf: String, component: String, type: TypeName, isTopLevel: Bool, path: String, parameters: [PathParameter], contents: String) -> String {
         let stat = isTopLevel ? "static " : ""
-        if let parameter = parameter {
-            let componentWithId = component.replacingOccurrences(of: "{\(parameter.key)}", with: parameter.interpolation)
-            let path = (isTopLevel ? "\"/" : #""\(path)/"#) + componentWithId + "\""
+        if let first = parameters.first {
+            var segment = component
+            for parameter in parameters {
+                segment = segment.replacingOccurrences(of: "{\(parameter.key)}", with: parameter.interpolation)
+            }
+            let parent = parameters.contains { $0.name.rawValue == "path" } ? "self.path" : "path"
+            let prefix = isTopLevel ? "" : "\\(\(parent))"
+            let arguments = parameters.enumerated().map { index, parameter in
+                "\(index == 0 ? "_ " : "")\(parameter.name): \(parameter.type)"
+            }.joined(separator: ", ")
             return """
             extension \(extensionOf) {
-                \(access)\(stat)func \(parameter.name)(_ \(parameter.name): \(parameter.type)) -> \(type) {
-                    \(type)(path: \(path))
+                \(access)\(stat)func \(first.name)(\(arguments)) -> \(type) {
+                    \(type)(path: "\(prefix)/\(segment)")
                 }
 
             \(contents.indented)

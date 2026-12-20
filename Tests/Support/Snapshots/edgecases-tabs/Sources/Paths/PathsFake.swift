@@ -83,7 +83,7 @@ extension Paths {
 
 		/// Fake endpoint for testing various parameters
 		public func post(_ body: PostRequest? = nil) -> Request<Void, PostError> {
-			Request(path: path, method: "POST", body: body.map(URLQueryEncoder.encode)?.percentEncodedQuery, headers: body == nil ? nil : ["Content-Type": "application/x-www-form-urlencoded"], id: "testEndpointParameters")
+			Request(path: path, method: "POST", body: body.map { URLQueryString.encode(URLQueryEncoder.encode($0).items) }, headers: body == nil ? nil : ["Content-Type": "application/x-www-form-urlencoded"], id: "testEndpointParameters")
 		}
 
 		public enum PostError: RequestError {

@@ -422,6 +422,116 @@ final class ErrorCodeTests: XCTestCase {
         """#)
     }
 
+    func testPathAndQueryArgumentsKeepTheirOwnWireValuesInBothStyles() throws {
+        let yaml = """
+        openapi: '3.1.0'
+        info: {title: Routing, version: '1'}
+        paths:
+          /files/{path}:
+            get:
+              operationId: findFile
+              parameters:
+                - {in: path, name: path, required: true, schema: {type: string}}
+                - {in: query, name: path, required: true, schema: {type: string}}
+              responses:
+                '204': {description: OK}
+          /compare/{base}...{head}:
+            get:
+              operationId: compare
+              parameters:
+                - {in: path, name: base, required: true, schema: {type: string}}
+                - {in: path, name: head, required: true, schema: {type: string}}
+              responses:
+                '204': {description: OK}
+          /echo:
+            post:
+              operationId: echo
+              parameters:
+                - {in: query, name: body, required: true, schema: {type: string}}
+              requestBody:
+                required: true
+                content:
+                  text/plain:
+                    schema: {type: string}
+              responses:
+                '204': {description: OK}
+          /mirror/{id}/{id}:
+            get:
+              operationId: mirror
+              parameters:
+                - {in: path, name: id, required: true, schema: {type: string}}
+              responses:
+                '204': {description: OK}
+          /search:
+            get:
+              operationId: search
+              parameters:
+                - {in: query, name: sort_order, required: true, schema: {type: string}}
+                - {in: query, name: sort-order, required: true, schema: {type: string}}
+              responses:
+                '204': {description: OK}
+        """
+        for operations in [false, true] {
+            let options = try GenerateOptions(data: nil) {
+                $0.module = "ErrorCodes"
+                $0.paths.includeResponseHeaders = false
+                $0.paths.style = operations ? .operations : .rest
+            }
+            let calls = operations ? """
+            let file = Paths.findFile(path: "a/b", pathQuery: "filter")
+            let diff = Paths.compare(base: "old#1", head: "new?2")
+            let echo = Paths.echo(body: "query", "payload")
+            let mirror = Paths.mirror(id: "x/y")
+            let search = Paths.search(sortOrder: "first", sortOrderQuery: "second")
+            """ : """
+            let file = Paths.files.path("a/b").get(path: "filter")
+            let diff = Paths.compare.base("old#1", head: "new?2").get
+            let echo = Paths.echo.post(body: "query", "payload")
+            let mirror = Paths.mirror.id("x/y").id("x/y").get
+            let search = Paths.search.get(sortOrder: "first", sortOrderQuery: "second")
+            """
+            try run(generate(yaml, options: options), assertions: #"""
+            \#(calls)
+            precondition(file.url?.absoluteString == "/files/a%2Fb")
+            precondition(file.query?.first?.1 == "filter")
+            precondition(diff.url?.absoluteString == "/compare/old%231...new%3F2")
+            precondition(echo.query?.first?.1 == "query" && echo.body as? String == "payload")
+            precondition(mirror.url?.absoluteString == "/mirror/x%2Fy/x%2Fy")
+            precondition(search.query?.map(\.0) == ["sort_order", "sort-order"])
+            precondition(search.query?.compactMap(\.1) == ["first", "second"])
+            """#)
+        }
+    }
+
+    func testReferencedFormUsesURLEncoding() throws {
+        let yaml = """
+        openapi: '3.1.0'
+        info: {title: Forms, version: '1'}
+        paths:
+          /submit:
+            post:
+              operationId: sendForm
+              requestBody:
+                required: true
+                content:
+                  application/x-www-form-urlencoded:
+                    schema: {$ref: '#/components/schemas/DisplayName'}
+              responses:
+                '204': {description: OK}
+        components:
+          schemas:
+            DisplayName:
+              type: object
+              required: [user_name]
+              properties:
+                user_name: {type: string}
+        """
+        let options = try GenerateOptions(data: nil) { $0.module = "ErrorCodes" }
+        let code = try generate(yaml, options: options).paths.files.map(\.contents).joined()
+        XCTAssertTrue(code.contains("body: URLQueryString.encode(URLQueryEncoder.encode(body).items)"))
+        XCTAssertTrue(code.contains("application/x-www-form-urlencoded"))
+    }
+
     func testOptionalMultipartAndEscapedPathsInBothStyles() throws {
         let yaml = try String(contentsOfFile: SpecFixture.multipart.path, encoding: .utf8)
         for operations in [false, true] {

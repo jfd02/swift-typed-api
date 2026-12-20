@@ -266,6 +266,16 @@ Pass unescaped values to generated paths. For example, a slug of `A#1/B`
 becomes `A%231%2FB` in the URL. A literal percent sign becomes `%25`.
 A manually constructed `Request(path:)` still accepts an already escaped path.
 
+For a component like `{base}...{head}`, REST-style clients take both values
+in one call, such as `Paths.compare.base("main", head: "feature")`.
+In operations style, a query parameter that shares a path parameter's Swift
+name gets a `Query` suffix. Its wire name stays the same.
+
+Pass raw query keys and values. For relative URLs the client keeps the base
+URL's query, then the path's query, then appends the request's query items
+in order. Repeated keys are preserved. A literal `+` becomes `%2B` in both
+query items and URL-encoded forms.
+
 ## Acknowledgements
 
 This implementation builds on ideas and prior work from:
