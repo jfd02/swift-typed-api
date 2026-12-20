@@ -11,8 +11,10 @@ func encode(_ value: any Encodable & Sendable, contentType: String, using encode
     return try encoder.encode(value)
 }
 
-func decode<T: Decodable & Sendable>(_ data: Data, mimeType: String?, using decoder: JSONDecoder) async throws -> T {
-    if data.isEmpty, T.self is OptionalDecoding.Type {
+func decode<T: Decodable & Sendable>(
+    _ data: Data, mimeType: String?, ignoreBody: Bool?, using decoder: JSONDecoder
+) async throws -> T {
+    if (ignoreBody ?? data.isEmpty), T.self is OptionalDecoding.Type {
         return Optional<Decodable>.none as! T
     }
     // A response may have a body on one success status and none on another.

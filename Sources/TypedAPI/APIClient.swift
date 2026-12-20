@@ -146,7 +146,8 @@ public actor APIClient {
         let response = try await data(request, source: source, delegate: delegate, configure: configure)
         do {
             let decoder = self.delegate.client(self, decoderForRequest: request) ?? self.decoder
-            let value: T = try await decode(response.data, mimeType: response.response.mimeType, using: decoder)
+            let ignoreBody = request.ignoredResponseStatuses?.contains(response.statusCode ?? 0)
+            let value: T = try await decode(response.data, mimeType: response.response.mimeType, ignoreBody: ignoreBody, using: decoder)
             return response.map { _ in value }
         } catch {
             throw E.unhandled(APIError.invalidResponse(statusCode: response.statusCode ?? 0, code: nil, underlyingError: error))

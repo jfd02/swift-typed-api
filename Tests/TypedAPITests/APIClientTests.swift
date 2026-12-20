@@ -57,6 +57,26 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(binary.value, bytes)
     }
 
+    func testOnlyDeclaredEmptySuccessStatusesIgnoreTheBody() async throws {
+        let client = MockURLProtocol.makeClient()
+        let request = Request<Pet, PetError>(path: "/pets").ignoringResponseBody(for: [202, 204])
+        let receipt = Data(#"{"message":"processing"}"#.utf8)
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 202, data: receipt)) }
+        let accepted = try await client.send(request)
+        XCTAssertNil(accepted.value)
+        XCTAssertEqual(accepted.data, receipt)
+
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 201)) }
+        do {
+            _ = try await client.send(request)
+            XCTFail("Missing a required response body")
+        } catch {
+            guard case .invalidResponse(201, _, _) = error.underlyingError as? APIError else {
+                return XCTFail("Unexpected failure \(error)")
+            }
+        }
+    }
+
     func testVoidResponseSucceeds() async throws {
         MockURLProtocol.responder = { _ in .success(.init(statusCode: 204)) }
 

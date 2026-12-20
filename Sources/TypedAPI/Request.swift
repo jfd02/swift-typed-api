@@ -23,6 +23,9 @@ public struct Request<Success, Failure: RequestError>: Sendable {
     /// ID provided by the user. Not used by the API client.
     public var id: String?
 
+    /// A nil policy preserves the empty-data behavior of manually built optional requests.
+    private(set) var ignoredResponseStatuses: Set<Int>?
+
     /// Initializes the request with the given parameters.
     public init(
         url: URL,
@@ -74,7 +77,15 @@ public struct Request<Success, Failure: RequestError>: Sendable {
         self.method = method
     }
 
-    /// Changes the response type keeping the rest of the request parameters.
+    /// Returns nil for the specified successful statuses, even if the server
+    /// sends bytes. Other statuses still have to decode the declared body.
+    public func ignoringResponseBody(for statusCodes: Set<Int>) -> Request<Success?, Failure> {
+        var copy = withResponse(Success?.self)
+        copy.ignoredResponseStatuses = statusCodes
+        return copy
+    }
+
+    /// Replaces the response type and any status-specific body policy.
     public func withResponse<T>(_ type: T.Type) -> Request<T, Failure> {
         var copy = Request<T, Failure>(optionalUrl: url, method: method)
         copy.query = query
