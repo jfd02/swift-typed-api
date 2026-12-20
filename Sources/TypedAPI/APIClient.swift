@@ -18,6 +18,7 @@ public actor APIClient {
     private let encoder: JSONEncoder
     private let delegate: APIClientDelegate
     private let dataLoader: DataLoader
+    private let sessionHeaders: [String: String]
 
     /// The configuration for ``APIClient``.
     public struct Configuration: Sendable {
@@ -67,6 +68,12 @@ public actor APIClient {
         let delegateQueue = configuration.sessionDelegateQueue ?? .serial()
         self.dataLoader = DataLoader(delegate: configuration.sessionDelegate)
         self.session = URLSession(configuration: configuration.sessionConfiguration, delegate: dataLoader, delegateQueue: delegateQueue)
+        // URLSession snapshots its configuration. Normalize header names once.
+        self.sessionHeaders = (configuration.sessionConfiguration.httpAdditionalHeaders ?? [:]).reduce(into: [:]) { headers, entry in
+            if let name = entry.key as? String, let value = entry.value as? String {
+                headers[name.lowercased()] = value
+            }
+        }
         self.delegate = configuration.delegate ?? DefaultAPIClientDelegate()
         self.decoder = configuration.decoder
         self.encoder = configuration.encoder
@@ -269,7 +276,7 @@ public actor APIClient {
         if includeBody, let body = request.body {
             let encoder = delegate.client(self, encoderForRequest: request) ?? self.encoder
             let contentType = urlRequest.value(forHTTPHeaderField: "Content-Type")
-                ?? session.configuration.httpAdditionalHeaders?["Content-Type"] as? String
+                ?? sessionHeaders["content-type"]
                 ?? "application/json"
             let bytes = try await encode(body, contentType: contentType, using: encoder)
             urlRequest.httpBody = bytes
@@ -279,7 +286,7 @@ public actor APIClient {
             urlRequest.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         if urlRequest.value(forHTTPHeaderField: "Accept") == nil &&
-            session.configuration.httpAdditionalHeaders?["Accept"] == nil {
+            sessionHeaders["accept"] == nil {
             urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         }
         // Hooks can switch between text and JSON. Keep the next hook and the
@@ -314,6 +321,15 @@ public actor APIClient {
         guard let url = request.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw URLError(.badURL)
         }
+        // Append new fields without decoding or re-escaping existing query bytes.
+        func appendQuery(_ query: String, to components: inout URLComponents) {
+            guard !query.isEmpty else { return }
+            if let existing = components.percentEncodedQuery, !existing.isEmpty {
+                components.percentEncodedQuery = existing + "&" + query
+            } else {
+                components.percentEncodedQuery = query
+            }
+        }
         if url.scheme == nil {
             guard let base = configuration.baseURL,
                   var root = URLComponents(url: base, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
@@ -323,12 +339,12 @@ public actor APIClient {
             let suffix = components.percentEncodedPath
             root.percentEncodedPath = (prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix)
                 + (suffix.hasPrefix("/") ? suffix : "/" + suffix)
-            if let query = components.percentEncodedQuery { root.percentEncodedQuery = query }
+            if let query = components.percentEncodedQuery { appendQuery(query, to: &root) }
             root.percentEncodedFragment = components.percentEncodedFragment
             components = root
         }
         if let query = request.query, !query.isEmpty {
-            components.queryItems = query.map(URLQueryItem.init)
+            appendQuery(URLQueryString.encode(query), to: &components)
         }
         guard let url = components.url else {
             throw URLError(.badURL)

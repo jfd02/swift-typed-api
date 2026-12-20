@@ -291,6 +291,31 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(escaped.url?.absoluteString, "https://example.com/api%20v1/pets/a%2Fb?q=x%20y")
     }
 
+    func testQueryItemsPreserveEmbeddedQueriesAndEscapeLiteralPlus() async throws {
+        let client = MockURLProtocol.makeClient(baseURL: URL(string: "https://example.com/api?region=eu%2Fwest"))
+        let request = Request<Void, PetError>(
+            path: "/pets?cursor=a%2Bb&tag=first#section",
+            query: [("tag", "A+B & C"), ("a+b", "100%"), ("flag", nil)]
+        )
+        let built = try await client.makeURLRequest(for: request)
+        XCTAssertEqual(built.url?.absoluteString, "https://example.com/api/pets?region=eu%2Fwest&cursor=a%2Bb&tag=first&tag=A%2BB%20%26%20C&a%2Bb=100%25&flag#section")
+
+        let absolute = Request<Void, PetError>(path: "https://other.example/items?item=one", query: [("item", "two")])
+        let other = try await client.makeURLRequest(for: absolute)
+        XCTAssertEqual(other.url?.absoluteString, "https://other.example/items?item=one&item=two")
+    }
+
+    func testSessionMediaHeadersAreCaseInsensitive() async throws {
+        let client = APIClient(baseURL: URL(string: "https://example.com")) {
+            $0.sessionConfiguration.httpAdditionalHeaders = ["content-type": "text/plain", "accept": "text/plain"]
+        }
+        let request = Request<Void, PetError>(path: "/echo", method: .post, body: "plain")
+        let built = try await client.makeURLRequest(for: request)
+        XCTAssertEqual(built.httpBody, Data("plain".utf8))
+        XCTAssertEqual(built.value(forHTTPHeaderField: "Content-Type"), "text/plain")
+        XCTAssertNil(built.value(forHTTPHeaderField: "Accept"), "Leave the session's Accept header in effect")
+    }
+
     func testStringCodingRespectsMediaType() async throws {
         let client = MockURLProtocol.makeClient()
         let value = "say \"hi\"\n"

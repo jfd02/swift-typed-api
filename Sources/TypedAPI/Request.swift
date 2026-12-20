@@ -14,7 +14,7 @@ public struct Request<Success, Failure: RequestError>: Sendable {
     public var method: HTTPMethod
     /// Resource URL. Can be either absolute or relative.
     public var url: URL?
-    /// Request query items.
+    /// Unescaped query items appended after any query already in the URL.
     public var query: [(String, String?)]?
     /// Request body.
     public var body: (any Encodable & Sendable)?
@@ -93,6 +93,16 @@ public struct Request<Success, Failure: RequestError>: Sendable {
         copy.headers = headers
         copy.id = id
         return copy
+    }
+}
+
+/// Encodes query and form fields without losing repeated names or literal plus signs.
+public enum URLQueryString {
+    public static func encode(_ items: [(String, String?)]) -> String {
+        var components = URLComponents()
+        components.queryItems = items.map(URLQueryItem.init)
+        // URLComponents leaves "+" unescaped, but form decoders read it as a space.
+        return (components.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
     }
 }
 
