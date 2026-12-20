@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Commits {
     public func commitSha(_ commitSha: String) -> WithCommitSha {
-        WithCommitSha(path: "\(path)/\(commitSha)")
+        WithCommitSha(path: "\(path)/\(URLPathSegment.encode(commitSha))")
     }
 
     public struct WithCommitSha {

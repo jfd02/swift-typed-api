@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Organizations {
     public func organizationID(_ organizationID: String) -> WithOrganizationID {
-        WithOrganizationID(path: "\(path)/\(organizationID)")
+        WithOrganizationID(path: "\(path)/\(URLPathSegment.encode(organizationID))")
     }
 
     public struct WithOrganizationID {

@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Git.Ref {
     public func ref(_ ref: String) -> WithRef {
-        WithRef(path: "\(path)/\(ref)")
+        WithRef(path: "\(path)/\(URLPathSegment.encode(ref))")
     }
 
     public struct WithRef {

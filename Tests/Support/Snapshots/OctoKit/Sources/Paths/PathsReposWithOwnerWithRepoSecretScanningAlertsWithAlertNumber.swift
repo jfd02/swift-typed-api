@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.SecretScanning.Alerts {
     public func alertNumber(_ alertNumber: Int) -> WithAlertNumber {
-        WithAlertNumber(path: "\(path)/\(alertNumber)")
+        WithAlertNumber(path: "\(path)/\(URLPathSegment.encode(String(describing: alertNumber)))")
     }
 
     public struct WithAlertNumber {

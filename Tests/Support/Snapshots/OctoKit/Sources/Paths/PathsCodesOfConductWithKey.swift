@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.CodesOfConduct {
     public func key(_ key: String) -> WithKey {
-        WithKey(path: "\(path)/\(key)")
+        WithKey(path: "\(path)/\(URLPathSegment.encode(key))")
     }
 
     public struct WithKey {

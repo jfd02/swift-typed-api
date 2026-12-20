@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.User.Packages.WithPackageType {
     public func packageName(_ packageName: String) -> WithPackageName {
-        WithPackageName(path: "\(path)/\(packageName)")
+        WithPackageName(path: "\(path)/\(URLPathSegment.encode(packageName))")
     }
 
     public struct WithPackageName {

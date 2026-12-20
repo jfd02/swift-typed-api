@@ -1032,6 +1032,10 @@ Set this option to `false` to generate named parameters for multipart object bod
 Binary fields take a `MultipartFile`. Arrays repeat the field name for each element.
 String, integer, number and boolean fields are sent as text. Omitted fields are skipped.
 The generated request sets `Content-Type` with the boundary used in its body.
+For an optional request body, omitting the form omits the body and its header.
+When the schema requires fields, the generator provides a separate overload for sending no body.
+An explicit `encoding.<field>.contentType` sets the part header and controls JSON string quoting.
+For a list of media types the first is used. Use raw `Data` for custom headers, wildcards or other serialization styles.
 
 <br/>
 

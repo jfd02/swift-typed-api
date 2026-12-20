@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Packages.WithPackageType.WithPackageName.Versions {
     public func packageVersionID(_ packageVersionID: Int) -> WithPackageVersionID {
-        WithPackageVersionID(path: "\(path)/\(packageVersionID)")
+        WithPackageVersionID(path: "\(path)/\(URLPathSegment.encode(String(describing: packageVersionID)))")
     }
 
     public struct WithPackageVersionID {

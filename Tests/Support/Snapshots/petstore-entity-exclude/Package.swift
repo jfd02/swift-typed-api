@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "petstore-entity-exclude", targets: ["petstore-entity-exclude"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/jfd02/swift-typed-api", from: "0.3.0")
+        .package(url: "https://github.com/jfd02/swift-typed-api", revision: "ca78b3aaa136d7ad19f7225b13e9051235d919cd")
     ],
     targets: [
         .target(name: "petstore-entity-exclude", dependencies: [

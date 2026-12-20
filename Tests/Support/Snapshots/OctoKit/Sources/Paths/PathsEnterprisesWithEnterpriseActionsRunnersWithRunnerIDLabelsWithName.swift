@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Enterprises.WithEnterprise.Actions.Runners.WithRunnerID.Labels {
     public func name(_ name: String) -> WithName {
-        WithName(path: "\(path)/\(name)")
+        WithName(path: "\(path)/\(URLPathSegment.encode(name))")
     }
 
     public struct WithName {

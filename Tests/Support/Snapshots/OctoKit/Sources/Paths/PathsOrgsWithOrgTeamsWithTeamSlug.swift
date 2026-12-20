@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Teams {
     public func teamSlug(_ teamSlug: String) -> WithTeamSlug {
-        WithTeamSlug(path: "\(path)/\(teamSlug)")
+        WithTeamSlug(path: "\(path)/\(URLPathSegment.encode(teamSlug))")
     }
 
     public struct WithTeamSlug {

@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.CredentialAuthorizations {
     public func credentialID(_ credentialID: Int) -> WithCredentialID {
-        WithCredentialID(path: "\(path)/\(credentialID)")
+        WithCredentialID(path: "\(path)/\(URLPathSegment.encode(String(describing: credentialID)))")
     }
 
     public struct WithCredentialID {

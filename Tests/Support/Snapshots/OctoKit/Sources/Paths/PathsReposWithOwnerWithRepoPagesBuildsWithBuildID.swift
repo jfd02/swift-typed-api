@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Pages.Builds {
     public func buildID(_ buildID: Int) -> WithBuildID {
-        WithBuildID(path: "\(path)/\(buildID)")
+        WithBuildID(path: "\(path)/\(URLPathSegment.encode(String(describing: buildID)))")
     }
 
     public struct WithBuildID {

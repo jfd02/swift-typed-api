@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Pets {
     public func petID(_ petID: String) -> WithPetID {
-        WithPetID(path: "\(path)/\(petID)")
+        WithPetID(path: "\(path)/\(URLPathSegment.encode(petID))")
     }
 
     public struct WithPetID {

@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Teams.WithTeamSlug.Discussions.WithDiscussionNumber.Comments {
     public func commentNumber(_ commentNumber: Int) -> WithCommentNumber {
-        WithCommentNumber(path: "\(path)/\(commentNumber)")
+        WithCommentNumber(path: "\(path)/\(URLPathSegment.encode(String(describing: commentNumber)))")
     }
 
     public struct WithCommentNumber {

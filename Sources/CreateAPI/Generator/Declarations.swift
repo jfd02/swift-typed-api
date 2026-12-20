@@ -298,6 +298,11 @@ struct PathParameter {
     let key: String // Unprocessed key
     let name: PropertyName
     let type: TypeIdentifier
+
+    var interpolation: String {
+        let value = type.isString ? name.rawValue : "String(describing: \(name))"
+        return "\\(URLPathSegment.encode(\(value)))"
+    }
 }
 
 struct ErrorEnumCase {

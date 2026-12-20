@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Actions.Secrets {
     public func secretName(_ secretName: String) -> WithSecretName {
-        WithSecretName(path: "\(path)/\(secretName)")
+        WithSecretName(path: "\(path)/\(URLPathSegment.encode(secretName))")
     }
 
     public struct WithSecretName {

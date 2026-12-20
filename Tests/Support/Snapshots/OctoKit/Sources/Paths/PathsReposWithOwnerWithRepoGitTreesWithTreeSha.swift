@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Git.Trees {
     public func treeSha(_ treeSha: String) -> WithTreeSha {
-        WithTreeSha(path: "\(path)/\(treeSha)")
+        WithTreeSha(path: "\(path)/\(URLPathSegment.encode(treeSha))")
     }
 
     public struct WithTreeSha {

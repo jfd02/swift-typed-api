@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Gists {
     public func gistID(_ gistID: String) -> WithGistID {
-        WithGistID(path: "\(path)/\(gistID)")
+        WithGistID(path: "\(path)/\(URLPathSegment.encode(gistID))")
     }
 
     public struct WithGistID {

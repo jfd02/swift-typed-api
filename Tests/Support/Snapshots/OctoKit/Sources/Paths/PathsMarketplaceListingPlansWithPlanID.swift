@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.MarketplaceListing.Plans {
     public func planID(_ planID: Int) -> WithPlanID {
-        WithPlanID(path: "\(path)/\(planID)")
+        WithPlanID(path: "\(path)/\(URLPathSegment.encode(String(describing: planID)))")
     }
 
     public struct WithPlanID {

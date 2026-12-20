@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.App.Installations {
     public func installationID(_ installationID: Int) -> WithInstallationID {
-        WithInstallationID(path: "\(path)/\(installationID)")
+        WithInstallationID(path: "\(path)/\(URLPathSegment.encode(String(describing: installationID)))")
     }
 
     public struct WithInstallationID {

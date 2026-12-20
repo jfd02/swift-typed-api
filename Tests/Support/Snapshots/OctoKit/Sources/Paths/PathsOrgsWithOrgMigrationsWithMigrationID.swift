@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Migrations {
     public func migrationID(_ migrationID: Int) -> WithMigrationID {
-        WithMigrationID(path: "\(path)/\(migrationID)")
+        WithMigrationID(path: "\(path)/\(URLPathSegment.encode(String(describing: migrationID)))")
     }
 
     public struct WithMigrationID {

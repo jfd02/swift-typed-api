@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Autolinks {
     public func autolinkID(_ autolinkID: Int) -> WithAutolinkID {
-        WithAutolinkID(path: "\(path)/\(autolinkID)")
+        WithAutolinkID(path: "\(path)/\(URLPathSegment.encode(String(describing: autolinkID)))")
     }
 
     public struct WithAutolinkID {

@@ -1,0 +1,51 @@
+openapi: '3.1.0'
+info: {title: Uploads, version: '1'}
+paths:
+  /albums/{slug}/photos:
+    post:
+      operationId: addPhoto
+      parameters:
+        - {name: slug, in: path, required: true, schema: {type: string}}
+        - {name: multipart, in: query, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                meta: {type: string}
+                count: {type: integer}
+            encoding:
+              file: {contentType: image/png}
+              meta: {contentType: application/json}
+              count: {contentType: application/json}
+      responses:
+        '204': {description: Success}
+  /notes/{multipart}:
+    put:
+      operationId: editNote
+      parameters:
+        - {name: multipart, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                note: {type: string}
+      responses:
+        '204': {description: Success}
+  /caption:
+    put:
+      operationId: setCaption
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema: {type: string}
+          text/html:
+            schema: {type: string}
+      responses:
+        '204': {description: Success}

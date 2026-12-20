@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.User.Keys {
     public func keyID(_ keyID: Int) -> WithKeyID {
-        WithKeyID(path: "\(path)/\(keyID)")
+        WithKeyID(path: "\(path)/\(URLPathSegment.encode(String(describing: keyID)))")
     }
 
     public struct WithKeyID {

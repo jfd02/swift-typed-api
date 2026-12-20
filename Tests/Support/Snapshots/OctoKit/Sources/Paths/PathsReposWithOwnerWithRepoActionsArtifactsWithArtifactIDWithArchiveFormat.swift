@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Actions.Artifacts.WithArtifactID {
     public func archiveFormat(_ archiveFormat: String) -> WithArchiveFormat {
-        WithArchiveFormat(path: "\(path)/\(archiveFormat)")
+        WithArchiveFormat(path: "\(path)/\(URLPathSegment.encode(archiveFormat))")
     }
 
     public struct WithArchiveFormat {

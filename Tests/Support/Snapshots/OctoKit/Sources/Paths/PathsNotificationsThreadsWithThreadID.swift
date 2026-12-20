@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Notifications.Threads {
     public func threadID(_ threadID: Int) -> WithThreadID {
-        WithThreadID(path: "\(path)/\(threadID)")
+        WithThreadID(path: "\(path)/\(URLPathSegment.encode(String(describing: threadID)))")
     }
 
     public struct WithThreadID {

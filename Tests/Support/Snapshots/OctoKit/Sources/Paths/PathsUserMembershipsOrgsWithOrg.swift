@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.User.Memberships.Orgs {
     public func org(_ org: String) -> WithOrg {
-        WithOrg(path: "\(path)/\(org)")
+        WithOrg(path: "\(path)/\(URLPathSegment.encode(org))")
     }
 
     public struct WithOrg {

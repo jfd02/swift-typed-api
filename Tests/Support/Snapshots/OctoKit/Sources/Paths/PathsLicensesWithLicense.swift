@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Licenses {
     public func license(_ license: String) -> WithLicense {
-        WithLicense(path: "\(path)/\(license)")
+        WithLicense(path: "\(path)/\(URLPathSegment.encode(license))")
     }
 
     public struct WithLicense {

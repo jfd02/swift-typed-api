@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Git.Tags {
     public func tagSha(_ tagSha: String) -> WithTagSha {
-        WithTagSha(path: "\(path)/\(tagSha)")
+        WithTagSha(path: "\(path)/\(URLPathSegment.encode(tagSha))")
     }
 
     public struct WithTagSha {

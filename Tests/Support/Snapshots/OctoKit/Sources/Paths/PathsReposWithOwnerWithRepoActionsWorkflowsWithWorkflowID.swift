@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Actions.Workflows {
     public func workflowID(_ workflowID: String) -> WithWorkflowID {
-        WithWorkflowID(path: "\(path)/\(workflowID)")
+        WithWorkflowID(path: "\(path)/\(URLPathSegment.encode(workflowID))")
     }
 
     public struct WithWorkflowID {

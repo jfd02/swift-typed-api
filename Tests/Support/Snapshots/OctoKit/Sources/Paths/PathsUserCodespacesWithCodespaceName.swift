@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.User.Codespaces {
     public func codespaceName(_ codespaceName: String) -> WithCodespaceName {
-        WithCodespaceName(path: "\(path)/\(codespaceName)")
+        WithCodespaceName(path: "\(path)/\(URLPathSegment.encode(codespaceName))")
     }
 
     public struct WithCodespaceName {

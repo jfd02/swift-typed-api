@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Issues {
     public func issueNumber(_ issueNumber: Int) -> WithIssueNumber {
-        WithIssueNumber(path: "\(path)/\(issueNumber)")
+        WithIssueNumber(path: "\(path)/\(URLPathSegment.encode(String(describing: issueNumber)))")
     }
 
     public struct WithIssueNumber {

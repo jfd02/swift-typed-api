@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Deployments {
     public func deploymentID(_ deploymentID: Int) -> WithDeploymentID {
-        WithDeploymentID(path: "\(path)/\(deploymentID)")
+        WithDeploymentID(path: "\(path)/\(URLPathSegment.encode(String(describing: deploymentID)))")
     }
 
     public struct WithDeploymentID {

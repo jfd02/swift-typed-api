@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Projects.Columns.Cards {
     public func cardID(_ cardID: Int) -> WithCardID {
-        WithCardID(path: "\(path)/\(cardID)")
+        WithCardID(path: "\(path)/\(URLPathSegment.encode(String(describing: cardID)))")
     }
 
     public struct WithCardID {

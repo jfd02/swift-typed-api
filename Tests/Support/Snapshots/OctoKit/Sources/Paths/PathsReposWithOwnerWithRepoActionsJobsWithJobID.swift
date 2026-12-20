@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Actions.Jobs {
     public func jobID(_ jobID: Int) -> WithJobID {
-        WithJobID(path: "\(path)/\(jobID)")
+        WithJobID(path: "\(path)/\(URLPathSegment.encode(String(describing: jobID)))")
     }
 
     public struct WithJobID {

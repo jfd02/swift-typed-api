@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Milestones {
     public func milestoneNumber(_ milestoneNumber: Int) -> WithMilestoneNumber {
-        WithMilestoneNumber(path: "\(path)/\(milestoneNumber)")
+        WithMilestoneNumber(path: "\(path)/\(URLPathSegment.encode(String(describing: milestoneNumber)))")
     }
 
     public struct WithMilestoneNumber {

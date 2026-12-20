@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Actions.Runs {
     public func runID(_ runID: Int) -> WithRunID {
-        WithRunID(path: "\(path)/\(runID)")
+        WithRunID(path: "\(path)/\(URLPathSegment.encode(String(describing: runID)))")
     }
 
     public struct WithRunID {

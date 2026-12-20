@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.ExternalGroup {
     public func groupID(_ groupID: Int) -> WithGroupID {
-        WithGroupID(path: "\(path)/\(groupID)")
+        WithGroupID(path: "\(path)/\(URLPathSegment.encode(String(describing: groupID)))")
     }
 
     public struct WithGroupID {

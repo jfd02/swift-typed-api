@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Networks.WithOwner {
     public func repo(_ repo: String) -> WithRepo {
-        WithRepo(path: "\(path)/\(repo)")
+        WithRepo(path: "\(path)/\(URLPathSegment.encode(repo))")
     }
 
     public struct WithRepo {

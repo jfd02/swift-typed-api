@@ -255,8 +255,16 @@ let response = try await client.send(Paths.photos.post(file: file))
 ```
 
 The generated request supplies the form boundary and headers. Binary arrays
-accept `[MultipartFile]`. Each file uses the same field name. Use raw `Data`
-for custom encodings or nested multipart objects.
+accept `[MultipartFile]`. Each file uses the same field name. If the body is
+optional, call `Paths.photos.post()` to omit it. An explicit part content type
+in the schema takes precedence over the file's MIME type. Use raw `Data` for
+custom headers or nested multipart objects.
+
+## Path parameters
+
+Pass unescaped values to generated paths. For example, a slug of `A#1/B`
+becomes `A%231%2FB` in the URL. A literal percent sign becomes `%25`.
+A manually constructed `Request(path:)` still accepts an already escaped path.
 
 ## Acknowledgements
 

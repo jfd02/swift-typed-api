@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Git.Blobs {
     public func fileSha(_ fileSha: String) -> WithFileSha {
-        WithFileSha(path: "\(path)/\(fileSha)")
+        WithFileSha(path: "\(path)/\(URLPathSegment.encode(fileSha))")
     }
 
     public struct WithFileSha {

@@ -9,7 +9,7 @@ import URLQueryEncoder
 
 extension Paths.Store.Order {
     public func orderId(_ orderId: Int64) -> WithOrder {
-        WithOrder(path: "\(path)/order-\(orderId)")
+        WithOrder(path: "\(path)/order-\(URLPathSegment.encode(String(describing: orderId)))")
     }
 
     public struct WithOrder {

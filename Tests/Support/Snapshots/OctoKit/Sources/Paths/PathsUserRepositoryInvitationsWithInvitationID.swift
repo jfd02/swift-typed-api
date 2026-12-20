@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.User.RepositoryInvitations {
     public func invitationID(_ invitationID: Int) -> WithInvitationID {
-        WithInvitationID(path: "\(path)/\(invitationID)")
+        WithInvitationID(path: "\(path)/\(URLPathSegment.encode(String(describing: invitationID)))")
     }
 
     public struct WithInvitationID {

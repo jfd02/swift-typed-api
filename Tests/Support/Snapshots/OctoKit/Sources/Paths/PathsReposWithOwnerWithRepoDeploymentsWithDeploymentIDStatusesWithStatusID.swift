@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Deployments.WithDeploymentID.Statuses {
     public func statusID(_ statusID: Int) -> WithStatusID {
-        WithStatusID(path: "\(path)/\(statusID)")
+        WithStatusID(path: "\(path)/\(URLPathSegment.encode(String(describing: statusID)))")
     }
 
     public struct WithStatusID {

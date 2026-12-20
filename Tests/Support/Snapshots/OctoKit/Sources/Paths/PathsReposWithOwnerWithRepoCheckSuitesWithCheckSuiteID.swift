@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.CheckSuites {
     public func checkSuiteID(_ checkSuiteID: Int) -> WithCheckSuiteID {
-        WithCheckSuiteID(path: "\(path)/\(checkSuiteID)")
+        WithCheckSuiteID(path: "\(path)/\(URLPathSegment.encode(String(describing: checkSuiteID)))")
     }
 
     public struct WithCheckSuiteID {

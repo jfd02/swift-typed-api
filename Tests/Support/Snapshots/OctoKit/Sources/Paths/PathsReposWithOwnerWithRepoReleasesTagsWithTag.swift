@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Releases.Tags {
     public func tag(_ tag: String) -> WithTag {
-        WithTag(path: "\(path)/\(tag)")
+        WithTag(path: "\(path)/\(URLPathSegment.encode(tag))")
     }
 
     public struct WithTag {

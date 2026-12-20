@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Pulls.WithPullNumber.Reviews {
     public func reviewID(_ reviewID: Int) -> WithReviewID {
-        WithReviewID(path: "\(path)/\(reviewID)")
+        WithReviewID(path: "\(path)/\(URLPathSegment.encode(String(describing: reviewID)))")
     }
 
     public struct WithReviewID {

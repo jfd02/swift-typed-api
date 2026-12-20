@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Releases.Assets {
     public func assetID(_ assetID: Int) -> WithAssetID {
-        WithAssetID(path: "\(path)/\(assetID)")
+        WithAssetID(path: "\(path)/\(URLPathSegment.encode(String(describing: assetID)))")
     }
 
     public struct WithAssetID {

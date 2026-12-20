@@ -6,7 +6,7 @@ import TypedAPI
 
 extension Paths.Recipes {
     public func id(_ id: Int) -> WithID {
-        WithID(path: "\(path)/\(id)")
+        WithID(path: "\(path)/\(URLPathSegment.encode(String(describing: id)))")
     }
 
     public struct WithID {

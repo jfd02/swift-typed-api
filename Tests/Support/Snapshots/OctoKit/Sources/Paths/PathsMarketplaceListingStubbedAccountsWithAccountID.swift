@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.MarketplaceListing.Stubbed.Accounts {
     public func accountID(_ accountID: Int) -> WithAccountID {
-        WithAccountID(path: "\(path)/\(accountID)")
+        WithAccountID(path: "\(path)/\(URLPathSegment.encode(String(describing: accountID)))")
     }
 
     public struct WithAccountID {

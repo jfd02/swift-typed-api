@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Issues.Comments {
     public func commentID(_ commentID: Int) -> WithCommentID {
-        WithCommentID(path: "\(path)/\(commentID)")
+        WithCommentID(path: "\(path)/\(URLPathSegment.encode(String(describing: commentID)))")
     }
 
     public struct WithCommentID {

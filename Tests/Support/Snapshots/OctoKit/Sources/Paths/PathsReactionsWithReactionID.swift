@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Reactions {
     public func reactionID(_ reactionID: Int) -> WithReactionID {
-        WithReactionID(path: "\(path)/\(reactionID)")
+        WithReactionID(path: "\(path)/\(URLPathSegment.encode(String(describing: reactionID)))")
     }
 
     public struct WithReactionID {

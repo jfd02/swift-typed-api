@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Readme {
     public func dir(_ dir: String) -> WithDir {
-        WithDir(path: "\(path)/\(dir)")
+        WithDir(path: "\(path)/\(URLPathSegment.encode(dir))")
     }
 
     public struct WithDir {

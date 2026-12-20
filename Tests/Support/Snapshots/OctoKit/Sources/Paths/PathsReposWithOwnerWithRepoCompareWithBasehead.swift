@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Compare {
     public func basehead(_ basehead: String) -> WithBasehead {
-        WithBasehead(path: "\(path)/\(basehead)")
+        WithBasehead(path: "\(path)/\(URLPathSegment.encode(basehead))")
     }
 
     public struct WithBasehead {

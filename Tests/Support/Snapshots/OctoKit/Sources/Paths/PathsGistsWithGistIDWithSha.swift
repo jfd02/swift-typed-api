@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Gists.WithGistID {
     public func sha(_ sha: String) -> WithSha {
-        WithSha(path: "\(path)/\(sha)")
+        WithSha(path: "\(path)/\(URLPathSegment.encode(sha))")
     }
 
     public struct WithSha {

@@ -443,7 +443,7 @@ extension Generator {
             var path = task.path.rawValue
             for parameter in try getPathParameters(for: task.item, task.operation) {
                 if let range = path.range(of: "{\(parameter.key)}") {
-                    path.replaceSubrange(range, with: "\\(" + parameter.name.rawValue + ")")
+                    path.replaceSubrange(range, with: parameter.interpolation)
                     parameters.append("\(parameter.name): \(parameter.type)")
                 }
             }
@@ -510,11 +510,16 @@ extension Generator {
         }
 
         // Request body
-        var preamble = ""
+        var withoutBody: (parameters: [String], call: [String])?
         let request = try task.operation.requestBody?.unwrapped(in: spec)
-        if let request, task.method != "get", let parts = try multipartParts(for: request, parameters: &parameters) {
-            preamble = "let multipart = MultipartFormData([\(parts.joined(separator: ", "))])\nreturn "
-            call += ["body: multipart.body", "headers: [\"Content-Type\": multipart.contentType]"]
+        if let request, task.method != "get", let form = try multipartForm(for: request, parameters: parameters) {
+            // Keep required parts mandatory when a body is supplied.
+            if !request.required && form.hasRequiredParts {
+                withoutBody = (parameters, call)
+            }
+            parameters += form.parameters
+            let label = !request.required && !form.hasRequiredParts ? "optionalParts: " : ""
+            call.append("multipart: MultipartFormData(\(label)[\(form.parts.joined(separator: ", "))])")
         } else if let request, task.method != "get" {
             let requestBody = try makeRequestBodyType(for: request, method: task.method, nestedTypeName: task.makeNestedTypeName("Request"), context: context)
             if requestBody.type.rawValue == "Void" {
@@ -541,8 +546,8 @@ extension Generator {
                     call.append("headers: [\"Content-Type\": \"application/x-www-form-urlencoded\"]")
                 } else {
                     call.append("body: body")
-                    if requestBody.type.rawValue == "String", let media = request.content.keys.first,
-                       request.content.count == 1, media.typeAndSubtype != OpenAPI.ContentType.json.typeAndSubtype {
+                    if requestBody.type.rawValue == "String", let media = requestBody.mediaType,
+                       media.rawValue != OpenAPI.ContentType.json.rawValue {
                         // A wildcard accepts text but is not a concrete Content-Type.
                         let type = media.rawValue.contains("*") ? "text/plain" : media.rawValue
                         call.append("headers: [\"Content-Type\": \(templates.stringLiteral(type))]")
@@ -554,11 +559,13 @@ extension Generator {
 
         // Add `id`
         if !task.operationId.isEmpty {
-            call.append("id: \"\(task.operationId)\"")
+            let id = "id: \"\(task.operationId)\""
+            call.append(id)
+            withoutBody?.call.append(id)
         }
 
         // Finally, generate the output
-        let contents = preamble + "Request(\(call.joined(separator: ", ")))"
+        let contents = "Request(\(call.joined(separator: ", ")))"
 
         var output = templates.comments(for: .init(task.operation), name: "")
         let methodName = style == .operations ? makePropertyName(task.operationId).rawValue : task.method
@@ -570,6 +577,11 @@ extension Generator {
         let hasErrorEnum = !typedResponse.errorCases.isEmpty || options.paths.errorCodeProperty != nil
         let errorType = hasErrorEnum ? typedResponse.errorEnumName : "DefaultRequestError"
         let returnType = "\(prefix)Request<\(response.type), \(errorType)>"
+        if let withoutBody {
+            let empty = "Request(\(withoutBody.call.joined(separator: ", ")))"
+            output += templates.method(name: methodName, parameters: withoutBody.parameters, returning: returnType, contents: empty, isStatic: style == .operations)
+            output += "\n\n"
+        }
         output += templates.methodOrProperty(name: methodName, parameters: parameters, returning: returnType, contents: contents, isStatic: style == .operations)
 
         if hasErrorEnum {
@@ -698,9 +710,15 @@ extension Generator {
 
     // MARK: - Request Body
 
+    private struct MultipartForm {
+        var parameters: [String] = []
+        var parts: [String] = []
+        var hasRequiredParts = false
+    }
+
     /// A repeated file field uses the same wire name for each file. Keep the
     /// raw Data option for custom encodings and non-object forms.
-    private func multipartParts(for request: OpenAPI.Request, parameters: inout [String]) throws -> [String]? {
+    private func multipartForm(for request: OpenAPI.Request, parameters: [String]) throws -> MultipartForm? {
         guard !options.paths.useDataForMultipartFormDataRequestBody,
               request.content.count == 1, let media = request.content[.multipartForm],
               options.paths.overriddenBodyTypes[OpenAPI.ContentType.multipartForm.rawValue] == nil,
@@ -712,7 +730,7 @@ extension Generator {
             return schema.singleNonNullCompositionSchema ?? schema
         }
 
-        var parts: [String] = []
+        var form = MultipartForm()
         for (key, field) in object.properties {
             let element: JSONSchema
             let repeated: Bool
@@ -731,14 +749,34 @@ extension Generator {
             case .boolean: type = "Bool"
             default: throw GeneratorError("Unsupported multipart field '\(key)'. Use paths.useDataForMultipartFormDataRequestBody for custom encoding.")
             }
+            var contentType = ""
+            if let encoding = media.encoding?[key] {
+                guard encoding.headers?.isEmpty != false, encoding.style == .form, encoding.explode,
+                      !encoding.allowReserved else {
+                    throw GeneratorError("Unsupported encoding for multipart field '\(key)'. Use paths.useDataForMultipartFormDataRequestBody for custom encoding.")
+                }
+                if let mediaType = encoding.contentTypes.first {
+                    guard !mediaType.rawValue.contains("*"), mediaType.rawValue.rangeOfCharacter(from: .controlCharacters) == nil else {
+                        throw GeneratorError("Expected a concrete content type for multipart field '\(key)'. Use paths.useDataForMultipartFormDataRequestBody for custom encoding.")
+                    }
+                    contentType = ", contentType: \(templates.stringLiteral(mediaType.rawValue))"
+                }
+            }
             let optional = !object.requiredProperties.contains(key)
+            if !optional { form.hasRequiredParts = true }
             var name = makePropertyName(key).rawValue
-            while name == "multipart" || name == "path" || parameters.contains(where: { $0.hasPrefix(name + ":") }) {
+            while name == "path" || (parameters + form.parameters).contains(where: { $0.hasPrefix(name + ":") }) {
                 name += "Part"
             }
             let parameterType = repeated ? "[\(type)]" : type
-            parameters.append("\(name): \(parameterType)\(optional ? "? = nil" : "")")
-            let part = (type == "MultipartFile" ? "file" : "text") + (repeated ? "s" : "")
+            form.parameters.append("\(name): \(parameterType)\(optional ? "? = nil" : "")")
+            let kind: String
+            switch type {
+            case "MultipartFile": kind = "file"
+            case "String": kind = "text"
+            default: kind = contentType.isEmpty ? "text" : "scalar"
+            }
+            let part = kind + (repeated ? "s" : "")
             let value: String
             if type == "MultipartFile" || type == "String" {
                 value = name
@@ -747,9 +785,9 @@ extension Generator {
             } else {
                 value = optional ? "\(name).map { String($0) }" : "String(\(name))"
             }
-            parts.append(".\(part)(\(templates.stringLiteral(key)), \(value))")
+            form.parts.append(".\(part)(\(templates.stringLiteral(key)), \(value)\(contentType))")
         }
-        return parts
+        return form
     }
 
     private func makeRequestBodyType(for request: OpenAPI.Request, method: String, nestedTypeName: TypeName, context: Context) throws -> BodyType {
@@ -1043,15 +1081,17 @@ extension Generator {
     private struct BodyType {
         var type: TypeName
         var nested: Declaration?
+        var mediaType: OpenAPI.ContentType?
         var isOptional = false
 
-        init(_ name: String) {
-            self.type = TypeName(name)
+        init(_ name: String, mediaType: OpenAPI.ContentType? = nil) {
+            self.init(type: TypeName(name), mediaType: mediaType)
         }
 
-        init(type: TypeName, nested: Declaration? = nil) {
+        init(type: TypeName, nested: Declaration? = nil, mediaType: OpenAPI.ContentType? = nil) {
             self.type = type
             self.nested = nested
+            self.mediaType = mediaType
         }
     }
 
@@ -1063,7 +1103,7 @@ extension Generator {
         if !options.paths.overriddenBodyTypes.isEmpty {
             for key in content.keys {
                 if let type = options.paths.overriddenBodyTypes[key.rawValue] {
-                    return BodyType(type)
+                    return BodyType(type, mediaType: key)
                 }
             }
         }
@@ -1098,11 +1138,11 @@ extension Generator {
                 case .integer(let info, _):
                     return BodyType(type: integerType(for: info.format).name)
                 case .string(let info, _):
-                    return BodyType(type: stringType(for: info.format).name)
+                    return BodyType(type: stringType(for: info.format).name, mediaType: contentType)
                 default: schema = value
                 }
             default:
-                return BodyType("String")
+                return BodyType("String", mediaType: contentType)
             }
             var context = context
             if contentType == .form {
@@ -1113,10 +1153,10 @@ extension Generator {
             if contentType != .form {
                 setNeedsEncodable(for: property.type)
             }
-            return BodyType(type: property.type.name, nested: property.nested)
+            return BodyType(type: property.type.name, nested: property.nested, mediaType: contentType)
         }
-        if firstContent(for: [.css, .csv, .form, .html, .javascript, .txt, .xml, .yaml, .anyText, .other("application/jwt"), .other("image/svg+xml"), .other("text/xml"), .other("plain/text")]) != nil {
-            return BodyType("String")
+        if let (_, contentType) = firstContent(for: [.css, .csv, .form, .html, .javascript, .txt, .xml, .yaml, .anyText, .other("application/jwt"), .other("image/svg+xml"), .other("text/xml"), .other("plain/text")]) {
+            return BodyType("String", mediaType: contentType)
         }
         if firstContent(for: [
             .bmp, .jpg, .tif, .anyImage, .other("image/jpg"),
@@ -1129,9 +1169,9 @@ extension Generator {
         ]) != nil {
             return BodyType("Data")
         }
-        if let (content, _) = firstContent(for: [.any]) {
+        if let (content, contentType) = firstContent(for: [.any]) {
             if case .b(let schema) = content.schema, case .string = schema.value {
-                return BodyType("String")
+                return BodyType("String", mediaType: contentType)
             }
             return BodyType("Data")
         }

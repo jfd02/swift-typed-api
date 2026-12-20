@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Projects.Columns {
     public func columnID(_ columnID: Int) -> WithColumnID {
-        WithColumnID(path: "\(path)/\(columnID)")
+        WithColumnID(path: "\(path)/\(URLPathSegment.encode(String(describing: columnID)))")
     }
 
     public struct WithColumnID {

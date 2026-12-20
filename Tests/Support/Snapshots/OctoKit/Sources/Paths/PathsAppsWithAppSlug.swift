@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Apps {
     public func appSlug(_ appSlug: String) -> WithAppSlug {
-        WithAppSlug(path: "\(path)/\(appSlug)")
+        WithAppSlug(path: "\(path)/\(URLPathSegment.encode(appSlug))")
     }
 
     public struct WithAppSlug {

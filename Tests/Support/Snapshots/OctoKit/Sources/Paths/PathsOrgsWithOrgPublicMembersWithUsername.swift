@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.PublicMembers {
     public func username(_ username: String) -> WithUsername {
-        WithUsername(path: "\(path)/\(username)")
+        WithUsername(path: "\(path)/\(URLPathSegment.encode(username))")
     }
 
     public struct WithUsername {

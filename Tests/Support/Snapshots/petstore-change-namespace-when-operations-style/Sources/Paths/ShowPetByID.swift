@@ -9,7 +9,7 @@ import URLQueryEncoder
 extension Namespace {
     /// Info for a specific pet
     static public func showPetByID(petID: String) -> Request<petstore_change_namespace_when_operations_style.Pet, ShowPetByIDError> {
-        Request(path: "/pets/\(petID)", method: "GET", id: "showPetById")
+        Request(path: "/pets/\(URLPathSegment.encode(petID))", method: "GET", id: "showPetById")
     }
 
     public enum ShowPetByIDError: RequestError {

@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Pulls {
     public func pullNumber(_ pullNumber: Int) -> WithPullNumber {
-        WithPullNumber(path: "\(path)/\(pullNumber)")
+        WithPullNumber(path: "\(path)/\(URLPathSegment.encode(String(describing: pullNumber)))")
     }
 
     public struct WithPullNumber {

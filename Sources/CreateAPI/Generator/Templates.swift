@@ -671,7 +671,7 @@ final class Templates {
     func pathExtension(of extensionOf: String, component: String, type: TypeName, isTopLevel: Bool, path: String, parameter: PathParameter?, contents: String) -> String {
         let stat = isTopLevel ? "static " : ""
         if let parameter = parameter {
-            let componentWithId = component.replacingOccurrences(of: "{\(parameter.key)}", with: "\\(" + parameter.name.rawValue + ")")
+            let componentWithId = component.replacingOccurrences(of: "{\(parameter.key)}", with: parameter.interpolation)
             let path = (isTopLevel ? "\"/" : #""\(path)/"#) + componentWithId + "\""
             return """
             extension \(extensionOf) {

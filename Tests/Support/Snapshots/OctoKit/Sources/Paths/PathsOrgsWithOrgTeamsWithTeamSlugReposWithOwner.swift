@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Teams.WithTeamSlug.Repos {
     public func owner(_ owner: String) -> WithOwner {
-        WithOwner(path: "\(path)/\(owner)")
+        WithOwner(path: "\(path)/\(URLPathSegment.encode(owner))")
     }
 
     public struct WithOwner {

@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.CheckRuns {
     public func checkRunID(_ checkRunID: Int) -> WithCheckRunID {
-        WithCheckRunID(path: "\(path)/\(checkRunID)")
+        WithCheckRunID(path: "\(path)/\(URLPathSegment.encode(String(describing: checkRunID)))")
     }
 
     public struct WithCheckRunID {

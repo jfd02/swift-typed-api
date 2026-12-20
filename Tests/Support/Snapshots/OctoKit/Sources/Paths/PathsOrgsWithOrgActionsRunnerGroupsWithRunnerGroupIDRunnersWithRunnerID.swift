@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Actions.RunnerGroups.WithRunnerGroupID.Runners {
     public func runnerID(_ runnerID: Int) -> WithRunnerID {
-        WithRunnerID(path: "\(path)/\(runnerID)")
+        WithRunnerID(path: "\(path)/\(URLPathSegment.encode(String(describing: runnerID)))")
     }
 
     public struct WithRunnerID {

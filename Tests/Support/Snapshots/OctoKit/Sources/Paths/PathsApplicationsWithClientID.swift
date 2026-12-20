@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Applications {
     public func clientID(_ clientID: String) -> WithClientID {
-        WithClientID(path: "\(path)/\(clientID)")
+        WithClientID(path: "\(path)/\(URLPathSegment.encode(clientID))")
     }
 
     public struct WithClientID {

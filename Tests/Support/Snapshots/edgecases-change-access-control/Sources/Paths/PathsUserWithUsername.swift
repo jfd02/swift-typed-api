@@ -9,7 +9,7 @@ import URLQueryEncoder
 
 extension Paths.User {
     func username(_ username: String) -> WithUsername {
-        WithUsername(path: "\(path)/\(username)")
+        WithUsername(path: "\(path)/\(URLPathSegment.encode(username))")
     }
 
     struct WithUsername {

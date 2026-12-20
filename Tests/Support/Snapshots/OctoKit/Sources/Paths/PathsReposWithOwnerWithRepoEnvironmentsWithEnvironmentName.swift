@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Environments {
     public func environmentName(_ environmentName: String) -> WithEnvironmentName {
-        WithEnvironmentName(path: "\(path)/\(environmentName)")
+        WithEnvironmentName(path: "\(path)/\(URLPathSegment.encode(environmentName))")
     }
 
     public struct WithEnvironmentName {

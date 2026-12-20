@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Authorizations.Clients.WithClientID {
     public func fingerprint(_ fingerprint: String) -> WithFingerprint {
-        WithFingerprint(path: "\(path)/\(fingerprint)")
+        WithFingerprint(path: "\(path)/\(URLPathSegment.encode(fingerprint))")
     }
 
     public struct WithFingerprint {

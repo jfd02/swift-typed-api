@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Actions.Permissions.Repositories {
     public func repositoryID(_ repositoryID: Int) -> WithRepositoryID {
-        WithRepositoryID(path: "\(path)/\(repositoryID)")
+        WithRepositoryID(path: "\(path)/\(URLPathSegment.encode(String(describing: repositoryID)))")
     }
 
     public struct WithRepositoryID {

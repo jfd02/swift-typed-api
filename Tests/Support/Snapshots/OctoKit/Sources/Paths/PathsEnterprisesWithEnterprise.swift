@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Enterprises {
     public func enterprise(_ enterprise: String) -> WithEnterprise {
-        WithEnterprise(path: "\(path)/\(enterprise)")
+        WithEnterprise(path: "\(path)/\(URLPathSegment.encode(enterprise))")
     }
 
     public struct WithEnterprise {

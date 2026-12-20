@@ -298,6 +298,62 @@ final class ErrorCodeTests: XCTestCase {
         """#)
     }
 
+    func testOptionalMultipartAndEscapedPathsInBothStyles() throws {
+        let yaml = try String(contentsOfFile: SpecFixture.multipart.path, encoding: .utf8)
+        for operations in [false, true] {
+            let options = try GenerateOptions(data: nil) {
+                $0.module = "ErrorCodes"
+                $0.paths.includeResponseHeaders = false
+                $0.paths.style = operations ? .operations : .rest
+                $0.paths.useDataForMultipartFormDataRequestBody = false
+            }
+            let calls = operations ? """
+            let empty = Paths.addPhoto(slug: slug, multipart: "query")
+            let request = Paths.addPhoto(slug: slug, multipart: "query", file: file, meta: meta, count: 3)
+            let absent = Paths.editNote(multipart: slug)
+            let present = Paths.editNote(multipart: slug, note: "message")
+            let caption = Paths.setCaption("plain")
+            """ : """
+            let photos = Paths.albums.slug(slug).photos
+            let empty = photos.post(multipart: "query")
+            let request = photos.post(multipart: "query", file: file, meta: meta, count: 3)
+            let absent = Paths.notes.multipart(slug).put()
+            let present = Paths.notes.multipart(slug).put(note: "message")
+            let caption = Paths.caption.put("plain")
+            """
+            try run(generate(yaml, options: options), assertions: #"""
+            let slug = "a#b?c/d%2F"
+            let meta = "a\"b"
+            let file = MultipartFile(data: Data("image".utf8), fileName: "test", mimeType: "application/octet-stream")
+            \#(calls)
+            precondition(empty.body == nil && empty.headers == nil && empty.id == "addPhoto")
+            precondition(empty.query?.first?.1 == "query")
+            precondition(empty.url?.absoluteString == "/albums/a%23b%3Fc%2Fd%252F/photos")
+            precondition(request.query?.first?.1 == "query")
+            let body = String(decoding: request.body as! Data, as: UTF8.self)
+            precondition(body.contains("Content-Type: image/png\r\n\r\nimage\r\n"))
+            precondition(body.contains("Content-Type: application/json\r\n\r\n\"a\\\"b\"\r\n"))
+            precondition(body.contains("Content-Type: application/json\r\n\r\n3\r\n"))
+            precondition(absent.body == nil && absent.headers == nil)
+            precondition(present.url?.absoluteString == "/notes/a%23b%3Fc%2Fd%252F")
+            precondition(present.body is Data)
+            precondition(caption.headers?["Content-Type"] == "text/html")
+            """#)
+        }
+    }
+
+    func testUnsupportedMultipartEncodingReportsTheField() throws {
+        let yaml = try String(contentsOfFile: SpecFixture.multipart.path, encoding: .utf8)
+            .replacingOccurrences(of: "meta: {contentType: application/json}", with: "meta: {explode: false}")
+        let options = try GenerateOptions(data: nil) {
+            $0.module = "ErrorCodes"
+            $0.paths.useDataForMultipartFormDataRequestBody = false
+        }
+        XCTAssertThrowsError(try generate(yaml, options: options)) { error in
+            XCTAssertTrue(String(describing: error).contains("Unsupported encoding for multipart field 'meta'"))
+        }
+    }
+
     // MARK: Helpers
 
     private struct Output {

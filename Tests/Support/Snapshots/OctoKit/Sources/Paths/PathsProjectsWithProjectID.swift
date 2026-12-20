@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Projects {
     public func projectID(_ projectID: Int) -> WithProjectID {
-        WithProjectID(path: "\(path)/\(projectID)")
+        WithProjectID(path: "\(path)/\(URLPathSegment.encode(String(describing: projectID)))")
     }
 
     public struct WithProjectID {

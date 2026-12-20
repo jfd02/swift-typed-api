@@ -23,6 +23,18 @@ final class GenerateTests: GenerateTestCase {
         )
     }
 
+    func testMultipart() throws {
+        try snapshot(
+            spec: .multipart,
+            name: "multipart",
+            configuration: """
+            paths:
+              useDataForMultipartFormDataRequestBody: false
+              errorCodeProperty: code
+            """
+        )
+    }
+
     func testInlining() throws {
         try snapshot(
             spec: .inlining,

@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Assignees {
     public func assignee(_ assignee: String) -> WithAssignee {
-        WithAssignee(path: "\(path)/\(assignee)")
+        WithAssignee(path: "\(path)/\(URLPathSegment.encode(assignee))")
     }
 
     public struct WithAssignee {

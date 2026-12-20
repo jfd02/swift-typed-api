@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Scim.V2.Organizations {
     public func org(_ org: String) -> WithOrg {
-        WithOrg(path: "\(path)/\(org)")
+        WithOrg(path: "\(path)/\(URLPathSegment.encode(org))")
     }
 
     public struct WithOrg {

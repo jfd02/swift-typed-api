@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Hooks {
     public func hookID(_ hookID: Int) -> WithHookID {
-        WithHookID(path: "\(path)/\(hookID)")
+        WithHookID(path: "\(path)/\(URLPathSegment.encode(String(describing: hookID)))")
     }
 
     public struct WithHookID {

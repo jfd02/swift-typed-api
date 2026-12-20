@@ -6,7 +6,7 @@ Below is a table that describes dependencies that CreateAPI generated code might
 
 Dependency|Minimum Version|Required When?
 ---|---|---
-[TypedAPI](https://github.com/jfd02/swift-typed-api)|0.3.0|Generating Paths*
+[TypedAPI](https://github.com/jfd02/swift-typed-api)|[ca78b3aa](https://github.com/jfd02/swift-typed-api/commit/ca78b3aaa136d7ad19f7225b13e9051235d919cd)|Generating Paths*
 [URLQueryEncoder](https://github.com/CreateAPI/URLQueryEncoder)|0.0.2|Generating paths with query parameters
 [HTTPHeaders](https://github.com/CreateAPI/HTTPHeaders)|0.1.0|[`includeResponseHeaders`](./ConfigOptions.md#pathsincluderesponseheaders) is set to `true` (the default)
 [NaiveDate](https://github.com/CreateAPI/NaiveDate)|1.0.0|[`useNaiveDate`](./ConfigOptions.md#usenaivedate) is set to `true` (the default)

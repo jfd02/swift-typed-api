@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.User.GpgKeys {
     public func gpgKeyID(_ gpgKeyID: Int) -> WithGpgKeyID {
-        WithGpgKeyID(path: "\(path)/\(gpgKeyID)")
+        WithGpgKeyID(path: "\(path)/\(URLPathSegment.encode(String(describing: gpgKeyID)))")
     }
 
     public struct WithGpgKeyID {

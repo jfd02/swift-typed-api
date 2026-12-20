@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.CodeScanning.Sarifs {
     public func sarifID(_ sarifID: String) -> WithSarifID {
-        WithSarifID(path: "\(path)/\(sarifID)")
+        WithSarifID(path: "\(path)/\(URLPathSegment.encode(sarifID))")
     }
 
     public struct WithSarifID {

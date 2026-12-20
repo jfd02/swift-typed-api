@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos {
     public func templateOwner(_ templateOwner: String) -> WithTemplateOwner {
-        WithTemplateOwner(path: "\(path)/\(templateOwner)")
+        WithTemplateOwner(path: "\(path)/\(URLPathSegment.encode(templateOwner))")
     }
 
     public struct WithTemplateOwner {

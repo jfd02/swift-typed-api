@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.CodeScanning.Analyses {
     public func analysisID(_ analysisID: Int) -> WithAnalysisID {
-        WithAnalysisID(path: "\(path)/\(analysisID)")
+        WithAnalysisID(path: "\(path)/\(URLPathSegment.encode(String(describing: analysisID)))")
     }
 
     public struct WithAnalysisID {

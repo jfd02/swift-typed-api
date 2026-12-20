@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Labels {
     public func name(_ name: String) -> WithName {
-        WithName(path: "\(path)/\(name)")
+        WithName(path: "\(path)/\(URLPathSegment.encode(name))")
     }
 
     public struct WithName {

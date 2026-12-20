@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Import.Authors {
     public func authorID(_ authorID: Int) -> WithAuthorID {
-        WithAuthorID(path: "\(path)/\(authorID)")
+        WithAuthorID(path: "\(path)/\(URLPathSegment.encode(String(describing: authorID)))")
     }
 
     public struct WithAuthorID {

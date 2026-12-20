@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Actions.Runs.WithRunID.Attempts {
     public func attemptNumber(_ attemptNumber: Int) -> WithAttemptNumber {
-        WithAttemptNumber(path: "\(path)/\(attemptNumber)")
+        WithAttemptNumber(path: "\(path)/\(URLPathSegment.encode(String(describing: attemptNumber)))")
     }
 
     public struct WithAttemptNumber {

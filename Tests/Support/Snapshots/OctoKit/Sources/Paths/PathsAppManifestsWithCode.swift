@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.AppManifests {
     public func code(_ code: String) -> WithCode {
-        WithCode(path: "\(path)/\(code)")
+        WithCode(path: "\(path)/\(URLPathSegment.encode(code))")
     }
 
     public struct WithCode {

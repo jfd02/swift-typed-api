@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Releases {
     public func releaseID(_ releaseID: Int) -> WithReleaseID {
-        WithReleaseID(path: "\(path)/\(releaseID)")
+        WithReleaseID(path: "\(path)/\(URLPathSegment.encode(String(describing: releaseID)))")
     }
 
     public struct WithReleaseID {

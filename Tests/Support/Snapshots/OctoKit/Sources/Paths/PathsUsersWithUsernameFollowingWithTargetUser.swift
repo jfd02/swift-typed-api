@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Users.WithUsername.Following {
     public func targetUser(_ targetUser: String) -> WithTargetUser {
-        WithTargetUser(path: "\(path)/\(targetUser)")
+        WithTargetUser(path: "\(path)/\(URLPathSegment.encode(targetUser))")
     }
 
     public struct WithTargetUser {

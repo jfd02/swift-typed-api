@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Scim.V2.Organizations.WithOrg.Users {
     public func scimUserID(_ scimUserID: String) -> WithScimUserID {
-        WithScimUserID(path: "\(path)/\(scimUserID)")
+        WithScimUserID(path: "\(path)/\(URLPathSegment.encode(scimUserID))")
     }
 
     public struct WithScimUserID {

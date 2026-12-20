@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Authorizations {
     public func authorizationID(_ authorizationID: Int) -> WithAuthorizationID {
-        WithAuthorizationID(path: "\(path)/\(authorizationID)")
+        WithAuthorizationID(path: "\(path)/\(URLPathSegment.encode(String(describing: authorizationID)))")
     }
 
     public struct WithAuthorizationID {

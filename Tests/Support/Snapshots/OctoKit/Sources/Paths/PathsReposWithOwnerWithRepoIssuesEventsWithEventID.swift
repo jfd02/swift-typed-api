@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Repos.WithOwner.WithRepo.Issues.Events {
     public func eventID(_ eventID: Int) -> WithEventID {
-        WithEventID(path: "\(path)/\(eventID)")
+        WithEventID(path: "\(path)/\(URLPathSegment.encode(String(describing: eventID)))")
     }
 
     public struct WithEventID {

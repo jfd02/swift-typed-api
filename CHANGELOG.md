@@ -4,6 +4,9 @@ This project is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). I
 
 ## Unreleased
 
+- **Generated requests.** Supply raw path parameters. The generator escapes each value as one segment. String bodies follow the selected media type and changes from request hooks. Optional multipart bodies can be omitted, and explicit part media types control headers and JSON quoting.
+- **Generated packages.** SwiftPM manifests pin a compatible TypedAPI revision. The generated package tests build with that dependency.
+
 - **Shared HTTP handling.** Uploads and downloads now validate status codes, retry through the delegate and deliver terminal errors through the same hook as sends. File and data uploads and request-based downloads throw the generated error type. A download resumed from opaque resume data throws `DefaultRequestError`.
 - **Decoding failures.** `APIError.invalidResponse` keeps the HTTP status, a recoverable error code and the decoding error for diagnostics.
 - **Encoding.** Relative paths preserve percent escapes. JSON strings use JSON quoting and escaping. Text and form bodies keep their own media types. Setting `paths.useDataForMultipartFormDataRequestBody` to `false` generates file and scalar parameters with a matching multipart body and header.

@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Orgs.WithOrg.Migrations.WithMigrationID.Repos {
     public func repoName(_ repoName: String) -> WithRepoName {
-        WithRepoName(path: "\(path)/\(repoName)")
+        WithRepoName(path: "\(path)/\(URLPathSegment.encode(repoName))")
     }
 
     public struct WithRepoName {

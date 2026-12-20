@@ -8,7 +8,7 @@ import URLQueryEncoder
 
 extension Paths.Applications.Grants {
     public func grantID(_ grantID: Int) -> WithGrantID {
-        WithGrantID(path: "\(path)/\(grantID)")
+        WithGrantID(path: "\(path)/\(URLPathSegment.encode(String(describing: grantID)))")
     }
 
     public struct WithGrantID {
