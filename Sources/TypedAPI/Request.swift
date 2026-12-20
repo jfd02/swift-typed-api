@@ -57,6 +57,18 @@ public struct Request<Success, Failure: RequestError>: Sendable {
         self.id = id
     }
 
+    /// Keeps the multipart boundary in sync with the encoded body.
+    public init(
+        path: String,
+        method: HTTPMethod,
+        query: [(String, String?)]? = nil,
+        multipart: MultipartFormData?,
+        id: String? = nil
+    ) {
+        self.init(path: path, method: method, query: query, body: multipart?.body,
+                  headers: multipart.map { ["Content-Type": $0.contentType] }, id: id)
+    }
+
     private init(optionalUrl: URL?, method: HTTPMethod) {
         self.url = optionalUrl
         self.method = method
@@ -70,6 +82,16 @@ public struct Request<Success, Failure: RequestError>: Sendable {
         copy.headers = headers
         copy.id = id
         return copy
+    }
+}
+
+/// Escapes a single, unencoded path parameter before it becomes part of a URL.
+public enum URLPathSegment {
+    private static let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/%?#"))
+
+    public static func encode(_ value: String) -> String {
+        // A Swift String can always be represented in UTF-8.
+        value.addingPercentEncoding(withAllowedCharacters: allowed)!
     }
 }
 

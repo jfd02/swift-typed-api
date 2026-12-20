@@ -265,6 +265,58 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(echoed.value, value)
     }
 
+    func testStringEncodingTracksRequestHooksAndRespectsBodyOverrides() async throws {
+        MockURLProtocol.responder = { _ in .success(.init(statusCode: 204)) }
+        let value = "say \"hi\"\n"
+        let request = Request<Void, PetError>(path: "/echo", method: .post, body: value)
+        let client = MockURLProtocol.makeClient()
+        try await client.send(request) {
+            $0.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        }
+        XCTAssertEqual(MockURLProtocol.lastRequest?.resolvedBody, Data(value.utf8))
+
+        let delegated = MockURLProtocol.makeClient(delegate: JSONHeaderDelegate())
+        try await delegated.send(request) {
+            $0.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        }
+        XCTAssertEqual(MockURLProtocol.lastRequest?.resolvedBody, jsonData(value))
+        var text = request
+        text.headers = ["Content-Type": "text/plain"]
+        try await delegated.send(text)
+        XCTAssertEqual(MockURLProtocol.lastRequest?.resolvedBody, jsonData(value))
+
+        try await delegated.send(text) { $0.httpBody = Data("custom".utf8) }
+        XCTAssertEqual(MockURLProtocol.lastRequest?.resolvedBody, Data("custom".utf8))
+        try await delegated.send(text) { $0.httpBody = nil }
+        XCTAssertNil(MockURLProtocol.lastRequest?.resolvedBody)
+    }
+
+    func testPathSegmentEncodingPreservesSuffixAndQuery() async throws {
+        let client = MockURLProtocol.makeClient()
+        let segment = URLPathSegment.encode("A#1?x/y %2F🐾")
+        let request = Request<Void, PetError>(path: "/pets/\(segment)/prices", query: [("limit", "2")])
+        let built = try await client.makeURLRequest(for: request)
+        XCTAssertEqual(built.url?.absoluteString, "https://example.com/pets/A%231%3Fx%2Fy%20%252F%F0%9F%90%BE/prices?limit=2")
+    }
+
+    func testOptionalMultipartAndPartMediaTypes() throws {
+        let empty = MultipartFormData(optionalParts: [.text("meta", nil), .files("files", [])])
+        let request = Request<Void, PetError>(path: "/photo", method: .post, multipart: empty)
+        XCTAssertNil(request.body)
+        XCTAssertNil(request.headers)
+        let file = MultipartFile(data: Data("image".utf8), fileName: "file", mimeType: "image/jpeg")
+        let form = try XCTUnwrap(MultipartFormData(optionalParts: [
+            .texts("meta", ["say \"hi\"", "ok"], contentType: "application/json"),
+            .scalar("count", "2", contentType: "application/json"),
+            .file("file", file, contentType: "image/png")
+        ]))
+        let body = String(decoding: form.body, as: UTF8.self)
+        XCTAssertTrue(body.contains("Content-Type: application/json\r\n\r\n\"say \\\"hi\\\"\"\r\n"))
+        XCTAssertTrue(body.contains("Content-Type: application/json\r\n\r\n\"ok\"\r\n"))
+        XCTAssertTrue(body.contains("Content-Type: application/json\r\n\r\n2\r\n"))
+        XCTAssertTrue(body.contains("Content-Type: image/png\r\n\r\nimage\r\n"))
+    }
+
     func testCancellationBeforeSendDoesNotStartOrRetryATask() async throws {
         let attempts = Counter()
         MockURLProtocol.responder = { _ in
@@ -439,6 +491,12 @@ final class Counter: @unchecked Sendable {
 final class RetryOn401Delegate: APIClientDelegate {
     func client(_ client: APIClient, shouldRetry task: URLSessionTask, response: HTTPURLResponse?, error: Error, attempts: Int) async throws -> Bool {
         response?.statusCode == 401 && attempts == 1
+    }
+}
+
+final class JSONHeaderDelegate: APIClientDelegate {
+    func client(_ client: APIClient, willSendRequest request: inout URLRequest) async throws {
+        request.setValue("application/problem+json", forHTTPHeaderField: "Content-Type")
     }
 }
 

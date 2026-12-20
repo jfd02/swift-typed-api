@@ -1,6 +1,6 @@
 import Foundation
 
-private func isJSON(_ contentType: String) -> Bool {
+func isJSON(_ contentType: String) -> Bool {
     let mimeType = contentType.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
     return mimeType == "application/json" || mimeType.hasSuffix("+json")
 }

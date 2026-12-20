@@ -158,8 +158,7 @@ public actor APIClient {
         configure: (@Sendable (inout URLRequest) throws -> Void)?
     ) async throws(E) -> Response<Data> {
         try await execute(failure: E.self, decoder: { self.delegate.client(self, decoderForRequest: request) ?? self.decoder }) {
-            var urlRequest = try await makeURLRequest(for: request, includeBody: source.usesRequestBody, configure)
-            try await self.delegate.client(self, willSendRequest: &urlRequest)
+            let urlRequest = try await makeURLRequest(for: request, includeBody: source.usesRequestBody, configure)
             switch source {
             case .request: return session.dataTask(with: urlRequest)
             case .data(let data): return session.uploadTask(with: urlRequest, from: data)
@@ -179,8 +178,7 @@ public actor APIClient {
         configure: (@Sendable (inout URLRequest) throws -> Void)? = nil
     ) async throws(E) -> Response<URL> {
         try await execute(failure: E.self, decoder: { self.delegate.client(self, decoderForRequest: request) ?? self.decoder }) {
-            var urlRequest = try await makeURLRequest(for: request, includeBody: true, configure)
-            try await self.delegate.client(self, willSendRequest: &urlRequest)
+            let urlRequest = try await makeURLRequest(for: request, includeBody: true, configure)
             return session.downloadTask(with: urlRequest)
         } start: { (task: URLSessionDownloadTask) in
             try await dataLoader.startDownloadTask(task, delegate: delegate)
@@ -253,32 +251,57 @@ public actor APIClient {
 
     /// Creates `URLRequest` for the given request.
     public func makeURLRequest<T, E: RequestError>(for request: Request<T, E>) async throws -> URLRequest {
-        try await makeURLRequest(for: request, includeBody: true, nil)
+        try await makeURLRequest(for: request, includeBody: true, nil, willSend: false)
     }
 
     private func makeURLRequest<T, E: RequestError>(
         for request: Request<T, E>,
         includeBody: Bool,
-        _ configure: (@Sendable (inout URLRequest) throws -> Void)?
+        _ configure: (@Sendable (inout URLRequest) throws -> Void)?,
+        willSend: Bool = true
     ) async throws -> URLRequest {
         let url = try makeURL(for: request)
         var urlRequest = URLRequest(url: url)
         urlRequest.allHTTPHeaderFields = request.headers
         urlRequest.httpMethod = request.method.rawValue
+        var stringBody: (value: String, encoder: JSONEncoder, bytes: Data, json: Bool)?
         if includeBody, let body = request.body {
             let encoder = delegate.client(self, encoderForRequest: request) ?? self.encoder
             let contentType = urlRequest.value(forHTTPHeaderField: "Content-Type")
                 ?? session.configuration.httpAdditionalHeaders?["Content-Type"] as? String
                 ?? "application/json"
-            urlRequest.httpBody = try await encode(body, contentType: contentType, using: encoder)
+            let bytes = try await encode(body, contentType: contentType, using: encoder)
+            urlRequest.httpBody = bytes
+            if let string = body as? String {
+                stringBody = (string, encoder, bytes, isJSON(contentType))
+            }
             urlRequest.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         if urlRequest.value(forHTTPHeaderField: "Accept") == nil &&
             session.configuration.httpAdditionalHeaders?["Accept"] == nil {
             urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         }
-        if let configure = configure {
+        // Hooks can switch between text and JSON. Keep the next hook and the
+        // transport in sync, but respect an explicitly replaced or removed body.
+        func updateStringEncoding() throws {
+            guard let body = stringBody else { return }
+            guard urlRequest.httpBody == body.bytes else {
+                stringBody = nil
+                return
+            }
+            let json = isJSON(urlRequest.value(forHTTPHeaderField: "Content-Type") ?? "")
+            guard json != body.json else { return }
+            let bytes = json ? try body.encoder.encode(body.value) : Data(body.value.utf8)
+            urlRequest.httpBody = bytes
+            stringBody = (body.value, body.encoder, bytes, json)
+        }
+        if let configure {
             try configure(&urlRequest)
+            try updateStringEncoding()
+        }
+        if willSend {
+            try await delegate.client(self, willSendRequest: &urlRequest)
+            try updateStringEncoding()
         }
         return urlRequest
     }
