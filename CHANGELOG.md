@@ -2,7 +2,7 @@
 
 This project is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). It keeps CreateAPI's OpenAPI-to-Swift generator and replaces the runtime: generated code depends on the bundled `TypedAPI` module — a typed-error adaptation of [Get](https://github.com/kean/Get) — instead of `Get`.
 
-## Unreleased
+## 0.6.0
 
 - **Binary requests.** Generated uploads preserve the declared media type, including `application/octet-stream` and `image/png`. Optional uploads omit the header when no body is supplied.
 
