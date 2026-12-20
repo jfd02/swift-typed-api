@@ -76,8 +76,8 @@ extension Paths.Teams.WithTeamID.Memberships {
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/teams#add-or-update-team-membership-for-a-user-legacy)
         @available(*, deprecated, message: "Deprecated")
-        public func put(role: PutRequest.Role? = nil) -> Request<OctoKit.TeamMembership, PutError> {
-            Request(path: path, method: "PUT", body: PutRequest(role: role), id: "teams/add-or-update-membership-for-user-legacy")
+        public func put(_ body: PutRequest? = nil) -> Request<OctoKit.TeamMembership, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "teams/add-or-update-membership-for-user-legacy")
         }
 
         public enum PutError: RequestError {

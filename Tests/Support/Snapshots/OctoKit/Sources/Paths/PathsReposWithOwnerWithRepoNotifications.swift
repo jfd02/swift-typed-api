@@ -62,8 +62,22 @@ extension Paths.Repos.WithOwner.WithRepo {
         /// Marks all notifications in a repository as "read" removes them from the [default view on GitHub](https://github.com/notifications). If the number of notifications is too large to complete in one request, you will receive a `202 Accepted` status and GitHub will run an asynchronous process to mark notifications as "read." To check whether any "unread" notifications remain, you can use the [List repository notifications for the authenticated user](https://docs.github.com/rest/reference/activity#list-repository-notifications-for-the-authenticated-user) endpoint and pass the query parameter `all=false`.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/activity#mark-repository-notifications-as-read)
-        public func put(lastReadAt: Date? = nil) -> Request<Void, DefaultRequestError> {
-            Request(path: path, method: "PUT", body: ["last_read_at": lastReadAt], id: "activity/mark-repo-notifications-as-read")
+        public func put(_ body: PutRequest? = nil) -> Request<Void, DefaultRequestError> {
+            Request(path: path, method: "PUT", body: body, id: "activity/mark-repo-notifications-as-read")
+        }
+
+        public struct PutRequest: Encodable, Sendable {
+            /// Describes the last point that notifications were checked. Anything updated since this time will not be marked as read. If you omit this parameter, all notifications are marked as read. This is a timestamp in [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601) format: `YYYY-MM-DDTHH:MM:SSZ`. Default: The current timestamp.
+            public var lastReadAt: Date?
+
+            public init(lastReadAt: Date? = nil) {
+                self.lastReadAt = lastReadAt
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: StringCodingKey.self)
+                try values.encodeIfPresent(lastReadAt, forKey: "last_read_at")
+            }
         }
     }
 }

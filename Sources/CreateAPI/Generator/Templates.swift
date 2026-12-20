@@ -718,10 +718,16 @@ final class Templates {
         caseDecls.append("case unhandled(any Swift.Error)")
 
         let readsCode = codeProperty != nil
-        var decodeBody = cases.map { errorDecodeCase($0, matchesCode: readsCode) }
+        // OpenAPI gives explicit statuses precedence over ranges and default,
+        // regardless of how the document happens to order its responses.
+        let exact = cases.filter { $0.statusCode != nil }
+        let ranges = cases.filter { $0.isRange }
+        let fallback = cases.filter { $0.isDefault }
+        let hasCatchAll = !ranges.isEmpty || !fallback.isEmpty
+        var decodeBody = (exact + ranges + fallback).map { errorDecodeCase($0, hasCatchAll: hasCatchAll) }
         // If there's no `default` case from the spec, add a fallback that wraps
         // the undocumented response as an unhandled error.
-        let hasFallback = !cases.contains(where: { $0.isDefault })
+        let hasFallback = fallback.isEmpty
         if hasFallback {
             let code = readsCode ? ", code: code" : ""
             decodeBody.append("default: return .unhandled(APIError.unacceptableStatusCode(statusCode\(code)))")
@@ -815,27 +821,42 @@ final class Templates {
         return nil
     }
 
-    private func errorDecodeCase(_ c: ErrorEnumCase, matchesCode: Bool) -> String {
-        let decode = c.bodyType.map { "try decoder.decode(\($0).self, from: data)" }
-        var condition = ""
-        if matchesCode, let codes = c.codes {
-            condition = " where " + codes.map { "code == \(stringLiteral($0))" }.joined(separator: " || ")
+    private func errorDecodeCase(_ c: ErrorEnumCase, hasCatchAll: Bool) -> String {
+        var label: String
+        var arguments: [String] = []
+        if let status = c.statusCode {
+            label = "case \(status)"
+        } else {
+            label = c.isDefault ? "default" : "case \(rangePattern(for: c.name))"
+            arguments.append("statusCode: statusCode")
         }
 
-        if c.isDefault {
-            let body = decode.map { ", \($0)" } ?? ""
-            return "default: return .\(c.name)(statusCode: statusCode\(body))"
+        var statements: [String] = []
+        if let codes = c.codes {
+            let condition = codes.map { "code == \(stringLiteral($0))" }.joined(separator: " || ")
+            if hasCatchAll {
+                // A mismatched code must not fall through to a broader schema.
+                statements.append("guard \(condition) else { return .unhandled(APIError.unacceptableStatusCode(statusCode, code: code)) }")
+            } else {
+                label += " where " + condition
+            }
         }
-        if c.isRange {
-            let range = rangePattern(for: c.name)
-            let body = decode.map { ", \($0)" } ?? ""
-            return "case \(range)\(condition): return .\(c.name)(statusCode: statusCode\(body))"
+        if let type = c.bodyType {
+            switch c.bodyEncoding {
+            case .binary:
+                arguments.append("data")
+            case .text:
+                statements.append("guard let text = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }")
+                arguments.append("text")
+            case .json:
+                arguments.append("try decoder.decode(\(type).self, from: data)")
+            }
         }
-        if let statusCode = c.statusCode {
-            let body = decode.map { "(\($0))" } ?? ""
-            return "case \(statusCode)\(condition): return .\(c.name)\(body)"
-        }
-        return ""
+        let payload = arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))"
+        let result = "return .\(c.name)\(payload)"
+        if statements.isEmpty { return "\(label): \(result)" }
+        statements.append(result)
+        return "\(label):\n" + statements.joined(separator: "\n").indented
     }
 
     func stringLiteral(_ value: String) -> String {

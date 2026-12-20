@@ -25,8 +25,8 @@ extension Paths.Teams.WithTeamID.Repos.WithOwner {
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/teams/#check-team-permissions-for-a-repository-legacy)
         @available(*, deprecated, message: "Deprecated")
-        public var get: Request<OctoKit.TeamRepository, GetError> {
-            Request(path: path, method: "GET", id: "teams/check-permissions-for-repo-legacy")
+        public var get: Request<OctoKit.TeamRepository?, GetError> {
+            Request(path: path, method: "GET", id: "teams/check-permissions-for-repo-legacy").ignoringResponseBody(for: [204])
         }
 
         public enum GetError: RequestError {
@@ -65,8 +65,8 @@ extension Paths.Teams.WithTeamID.Repos.WithOwner {
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/teams/#add-or-update-team-repository-permissions-legacy)
         @available(*, deprecated, message: "Deprecated")
-        public func put(permission: PutRequest.Permission? = nil) -> Request<Void, PutError> {
-            Request(path: path, method: "PUT", body: PutRequest(permission: permission), id: "teams/add-or-update-repo-permissions-legacy")
+        public func put(_ body: PutRequest? = nil) -> Request<Void, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "teams/add-or-update-repo-permissions-legacy")
         }
 
         public enum PutError: RequestError {

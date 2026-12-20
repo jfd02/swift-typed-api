@@ -25,8 +25,8 @@ extension Paths.Repos.WithOwner.WithRepo.Stats {
         /// *   `c` - Number of commits
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#get-all-contributor-commit-activity)
-        public var get: Request<[OctoKit.ContributorActivity], DefaultRequestError> {
-            Request(path: path, method: "GET", id: "repos/get-contributors-stats")
+        public var get: Request<[OctoKit.ContributorActivity]?, DefaultRequestError> {
+            Request(path: path, method: "GET", id: "repos/get-contributors-stats").ignoringResponseBody(for: [202, 204])
         }
     }
 }

@@ -59,8 +59,8 @@ extension Paths.Orgs.WithOrg.Teams.WithTeamSlug.Projects {
         /// **Note:** You can also specify a team by `org_id` and `team_id` using the route `PUT /organizations/{org_id}/team/{team_id}/projects/{project_id}`.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/teams#add-or-update-team-project-permissions)
-        public func put(permission: PutRequest.Permission? = nil) -> Request<Void, PutError> {
-            Request(path: path, method: "PUT", body: PutRequest(permission: permission), id: "teams/add-or-update-project-permissions-in-org")
+        public func put(_ body: PutRequest? = nil) -> Request<Void, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "teams/add-or-update-project-permissions-in-org")
         }
 
         public enum PutError: RequestError {

@@ -879,7 +879,10 @@ Modules to be imported within the source files for generated requests
 **Type:** [String: String]<br />
 **Default:** `[:]`
 
-Allows you to override mapping of specific response types or response status codes to a custom (or generated) type instead.
+Maps specific response types or status codes to a custom or generated type.
+When some success statuses return a body and others return no content, the generated
+success type is optional. An empty response yields `nil`. Operations with no response
+body on any success status return `Void`.
 
 For example:
 
@@ -917,6 +920,11 @@ paths:
 
 The property of an error response body that holds its machine-readable code, such as `code`.
 
+Exact HTTP statuses take priority over ranges, and ranges take priority over `default`.
+Only the selected response schema is checked for a matching code. An unknown code
+cannot fall through to another schema. This applies to JSON and structured JSON media
+types such as `application/problem+json`.
+
 When set, a documented error response is decoded only from a body whose code it declares:
 a `const` or `enum` on that property of its schema, or of each schema of a `oneOf` or `anyOf`.
 A schema that doesn't pin the property accepts any body, as without this option.
@@ -952,7 +960,8 @@ paths:
 **Type:** Bool<br />
 **Default:** `true`
 
-Inline simple requests, like the ones with a single parameter
+Inline simple required requests with one field. Optional bodies keep a separate
+request type so callers can omit the entire body even when its field is required.
 
 <br/>
 

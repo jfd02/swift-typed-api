@@ -220,6 +220,86 @@ final class ErrorCodeTests: XCTestCase {
         """#)
     }
 
+    func testResponsePrecedenceAndWireFormats() throws {
+        let yaml = """
+        openapi: '3.1.0'
+        info: {title: Responses, version: '1'}
+        paths:
+          /files:
+            get:
+              responses:
+                default:
+                  description: Unexpected
+                  content:
+                    application/json:
+                      schema: {$ref: '#/components/schemas/Failure'}
+                '4XX': {description: Other}
+                '404':
+                  description: Missing
+                  content:
+                    text/plain: {schema: {type: string}}
+                '500':
+                  description: Binary
+                  content:
+                    application/octet-stream: {schema: {type: string, format: binary}}
+                '400':
+                  description: Bad input
+                  content:
+                    application/problem+json:
+                      schema: {$ref: '#/components/schemas/Failure'}
+                '200':
+                  description: Body
+                  content:
+                    text/plain: {schema: {type: string}}
+                '204': {description: Nothing}
+            post:
+              responses:
+                '2XX': {description: No content}
+                '201':
+                  description: Created
+                  content:
+                    application/json: {schema: {type: string}}
+        components:
+          schemas:
+            Failure:
+              type: object
+              required: [code, message]
+              properties:
+                code: {type: string, enum: [invalid]}
+                message: {type: string}
+        """
+        let options = try GenerateOptions(data: nil) {
+            $0.module = "ErrorCodes"
+            $0.paths.includeResponseHeaders = false
+            $0.paths.errorCodeProperty = "code"
+            $0.paths.errorMessageProperty = "message"
+        }
+        try run(generate(yaml, options: options), assertions: #"""
+        typealias FailureType = Paths.Files.GetError
+        let _: Request<String?, FailureType> = Paths.files.get
+        precondition(Paths.files.get.ignoredResponseStatuses == [204])
+        precondition(Paths.files.post.ignoredResponseStatuses == Set(200..<300).subtracting([201]))
+        func decode(_ status: Int, _ data: Data) throws -> FailureType {
+            try FailureType.decode(statusCode: status, data: data, decoder: JSONDecoder())
+        }
+        let known = Data(#"{"code":"invalid","message":"Check the file"}"#.utf8)
+        let unknown = Data(#"{"code":"unknown","message":"Other"}"#.utf8)
+        let invalid = try decode(400, known)
+        guard case .badRequest = invalid else { fatalError("Expected a typed problem") }
+        precondition(invalid.message == "Check the file" && invalid.code == "invalid")
+        let bytes = Data([0, 0xff, 42])
+        guard case .internalServerError(bytes) = try decode(500, bytes) else { fatalError("Expected raw bytes") }
+        guard case .notFound("Missing") = try decode(404, Data("Missing".utf8)) else { fatalError("Expected plain text") }
+        guard case .clientError(405) = try decode(405, Data()) else { fatalError("Expected range") }
+        guard case .default(502, _) = try decode(502, known) else { fatalError("Expected default") }
+        for status in [400, 502] {
+            let other = try decode(status, unknown)
+            precondition(other.statusCode == status && other.code == "unknown" && other.message == nil)
+            guard case .unhandled = other else { fatalError("Unknown code matched a broader response") }
+        }
+        """#)
+    }
+
     func testWithoutTheOptionAnyBodyAtADocumentedStatusIsDecoded() throws {
         let options = try GenerateOptions(data: nil) {
             $0.module = "ErrorCodes"
@@ -295,6 +375,50 @@ final class ErrorCodeTests: XCTestCase {
         precondition(!body.contains("caption_text"))
         precondition(body.hasSuffix("--\(boundary)--\r\n"))
         precondition(Paths.caption.put("plain").headers?["Content-Type"] == "text/plain")
+        """#)
+    }
+
+    func testVendorJSONRequestsKeepTheMediaTypeAndCanOmitAnOptionalBody() throws {
+        let yaml = """
+        openapi: '3.1.0'
+        info: {title: Test, version: '1'}
+        paths:
+          /pets:
+            post:
+              requestBody:
+                content:
+                  application/vnd.pets+json:
+                    schema:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: {type: string}
+              responses:
+                '204': {description: Success}
+            put:
+              requestBody:
+                required: true
+                content:
+                  application/vnd.pets+json:
+                    schema:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: {type: string}
+              responses:
+                '204': {description: Success}
+        """
+        let options = try GenerateOptions(data: nil) {
+            $0.module = "ErrorCodes"
+            $0.paths.includeResponseHeaders = false
+        }
+        try run(generate(yaml, options: options), assertions: #"""
+        let omitted = Paths.pets.post()
+        precondition(omitted.body == nil && omitted.headers == nil)
+        let supplied = Paths.pets.post(.init(name: "Otter"))
+        precondition(supplied.body != nil && supplied.headers?["Content-Type"] == "application/vnd.pets+json")
+        let required = Paths.pets.put(name: "Otter")
+        precondition(required.headers?["Content-Type"] == "application/vnd.pets+json")
         """#)
     }
 

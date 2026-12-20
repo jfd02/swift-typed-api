@@ -20,8 +20,8 @@ extension Paths.Repos.WithOwner.WithRepo.Stats {
         /// Returns a weekly aggregate of the number of additions and deletions pushed to a repository.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#get-the-weekly-commit-activity)
-        public var get: Request<[[Int]], DefaultRequestError> {
-            Request(path: path, method: "GET", id: "repos/get-code-frequency-stats")
+        public var get: Request<[[Int]]?, DefaultRequestError> {
+            Request(path: path, method: "GET", id: "repos/get-code-frequency-stats").ignoringResponseBody(for: [202, 204])
         }
     }
 }

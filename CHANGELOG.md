@@ -4,6 +4,9 @@ This project is a fork of [CreateAPI](https://github.com/CreateAPI/CreateAPI). I
 
 ## Unreleased
 
+- **Response matching.** Exact statuses take priority over ranges and `default` in any document order. Error decoding handles plain text, binary data and structured JSON such as `application/problem+json`.
+- **Optional bodies.** Operations with both empty and populated success responses now return an optional value. Optional single-field request bodies can be omitted even when the field itself is required.
+
 - **Generated requests.** Supply raw path parameters. The generator escapes each value as one segment. String bodies follow the selected media type and changes from request hooks. Optional multipart bodies can be omitted, and explicit part media types control headers and JSON quoting.
 - **Generated packages.** SwiftPM manifests pin a compatible TypedAPI revision. The generated package tests build with that dependency.
 

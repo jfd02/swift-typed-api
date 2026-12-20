@@ -24,8 +24,8 @@ extension Paths.Repos.WithOwner.WithRepo.Pages {
         /// Users must have admin or owner permissions. GitHub Apps must have the `pages:write` and `administration:write` permission to use this endpoint.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#get-a-dns-health-check-for-github-pages)
-        public var get: Request<OctoKit.PagesHealthCheck, GetError> {
-            Request(path: path, method: "GET", id: "repos/get-pages-health-check")
+        public var get: Request<OctoKit.PagesHealthCheck?, GetError> {
+            Request(path: path, method: "GET", id: "repos/get-pages-health-check").ignoringResponseBody(for: [202])
         }
 
         public enum GetError: RequestError {

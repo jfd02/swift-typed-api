@@ -106,8 +106,8 @@ extension Paths.Repos.WithOwner.WithRepo {
         /// status for the commit to be deployed, but one or more of the required contexts do not have a state of `success`.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#create-a-deployment)
-        public func post(_ body: PostRequest) -> Request<OctoKit.Deployment, PostError> {
-            Request(path: path, method: "POST", body: body, id: "repos/create-deployment")
+        public func post(_ body: PostRequest) -> Request<OctoKit.Deployment?, PostError> {
+            Request(path: path, method: "POST", body: body, id: "repos/create-deployment").ignoringResponseBody(for: [202])
         }
 
         public enum PostError: RequestError {

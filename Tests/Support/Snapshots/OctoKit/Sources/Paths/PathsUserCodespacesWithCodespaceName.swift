@@ -73,8 +73,8 @@ extension Paths.User.Codespaces {
         /// You must authenticate using an access token with the `codespace` scope to use this endpoint.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/codespaces#update-a-codespace-for-the-authenticated-user)
-        public func patch(machine: String? = nil) -> Request<OctoKit.Codespace, PatchError> {
-            Request(path: path, method: "PATCH", body: ["machine": machine], id: "codespaces/update-for-authenticated-user")
+        public func patch(_ body: PatchRequest? = nil) -> Request<OctoKit.Codespace, PatchError> {
+            Request(path: path, method: "PATCH", body: body, id: "codespaces/update-for-authenticated-user")
         }
 
         public enum PatchError: RequestError {
@@ -106,6 +106,20 @@ extension Paths.User.Codespaces {
                 case .unhandled(let error): return error
                 default: return nil
                 }
+            }
+        }
+
+        public struct PatchRequest: Encodable, Sendable {
+            /// A valid machine to transition this codespace to.
+            public var machine: String?
+
+            public init(machine: String? = nil) {
+                self.machine = machine
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: StringCodingKey.self)
+                try values.encodeIfPresent(machine, forKey: "machine")
             }
         }
 

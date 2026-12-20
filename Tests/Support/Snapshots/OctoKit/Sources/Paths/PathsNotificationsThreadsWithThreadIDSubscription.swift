@@ -67,8 +67,8 @@ extension Paths.Notifications.Threads.WithThreadID {
         /// Unsubscribing from a conversation in a repository that you are not watching is functionally equivalent to the [Delete a thread subscription](https://docs.github.com/rest/reference/activity#delete-a-thread-subscription) endpoint.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/activity#set-a-thread-subscription)
-        public func put(isIgnored: Bool? = nil) -> Request<OctoKit.ThreadSubscription, PutError> {
-            Request(path: path, method: "PUT", body: ["ignored": isIgnored], id: "activity/set-thread-subscription")
+        public func put(_ body: PutRequest? = nil) -> Request<OctoKit.ThreadSubscription, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "activity/set-thread-subscription")
         }
 
         public enum PutError: RequestError {
@@ -100,6 +100,20 @@ extension Paths.Notifications.Threads.WithThreadID {
                 case .unhandled(let error): return error
                 default: return nil
                 }
+            }
+        }
+
+        public struct PutRequest: Encodable, Sendable {
+            /// Whether to block all notifications from a thread.
+            public var isIgnored: Bool
+
+            public init(isIgnored: Bool? = nil) {
+                self.isIgnored = isIgnored ?? false
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: StringCodingKey.self)
+                try values.encodeIfPresent(isIgnored, forKey: "ignored")
             }
         }
 

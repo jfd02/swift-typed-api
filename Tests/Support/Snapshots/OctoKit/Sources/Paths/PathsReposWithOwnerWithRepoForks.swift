@@ -86,8 +86,8 @@ extension Paths.Repos.WithOwner.WithRepo {
         /// **Note**: Forking a Repository happens asynchronously. You may have to wait a short period of time before you can access the git objects. If this takes longer than 5 minutes, be sure to contact [GitHub Support](https://support.github.com/contact?tags=dotcom-rest-api).
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#create-a-fork)
-        public func post(organization: String? = nil) -> Request<Void, PostError> {
-            Request(path: path, method: "POST", body: ["organization": organization], id: "repos/create-fork")
+        public func post(_ body: PostRequest? = nil) -> Request<Void, PostError> {
+            Request(path: path, method: "POST", body: body, id: "repos/create-fork")
         }
 
         public enum PostError: RequestError {
@@ -122,6 +122,20 @@ extension Paths.Repos.WithOwner.WithRepo {
                 case .unhandled(let error): return error
                 default: return nil
                 }
+            }
+        }
+
+        public struct PostRequest: Encodable, Sendable {
+            /// Optional parameter to specify the organization name if forking into an organization.
+            public var organization: String?
+
+            public init(organization: String? = nil) {
+                self.organization = organization
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: StringCodingKey.self)
+                try values.encodeIfPresent(organization, forKey: "organization")
             }
         }
     }

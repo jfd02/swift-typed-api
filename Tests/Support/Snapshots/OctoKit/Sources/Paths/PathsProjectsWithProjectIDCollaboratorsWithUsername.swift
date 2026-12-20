@@ -20,8 +20,8 @@ extension Paths.Projects.WithProjectID.Collaborators {
         /// Adds a collaborator to an organization project and sets their permission level. You must be an organization owner or a project `admin` to add a collaborator.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/projects#add-project-collaborator)
-        public func put(permission: PutRequest.Permission? = nil) -> Request<Void, PutError> {
-            Request(path: path, method: "PUT", body: PutRequest(permission: permission), id: "projects/add-collaborator")
+        public func put(_ body: PutRequest? = nil) -> Request<Void, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "projects/add-collaborator")
         }
 
         public enum PutError: RequestError {

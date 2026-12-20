@@ -21,7 +21,7 @@ extension Paths.Markdown {
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/markdown#render-a-markdown-document-in-raw-mode)
         public func post(_ body: String? = nil) -> Request<String, PostError> {
-            Request(path: path, method: "POST", body: body, headers: ["Content-Type": "text/plain"], id: "markdown/render-raw")
+            Request(path: path, method: "POST", body: body, headers: body == nil ? nil : ["Content-Type": "text/plain"], id: "markdown/render-raw")
         }
 
         public enum PostError: RequestError {

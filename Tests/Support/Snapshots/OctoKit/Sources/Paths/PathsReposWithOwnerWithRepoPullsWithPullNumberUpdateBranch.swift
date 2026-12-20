@@ -20,8 +20,8 @@ extension Paths.Repos.WithOwner.WithRepo.Pulls.WithPullNumber {
         /// Updates the pull request branch with the latest upstream changes by merging HEAD from the base branch into the pull request branch.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/pulls#update-a-pull-request-branch)
-        public func put(expectedHeadSha: String? = nil) -> Request<Void, PutError> {
-            Request(path: path, method: "PUT", body: ["expected_head_sha": expectedHeadSha], id: "pulls/update-branch")
+        public func put(_ body: PutRequest? = nil) -> Request<Void, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "pulls/update-branch")
         }
 
         public enum PutError: RequestError {
@@ -50,6 +50,20 @@ extension Paths.Repos.WithOwner.WithRepo.Pulls.WithPullNumber {
                 case .unhandled(let error): return error
                 default: return nil
                 }
+            }
+        }
+
+        public struct PutRequest: Encodable, Sendable {
+            /// The expected SHA of the pull request's HEAD ref. This is the most recent commit on the pull request's branch. If the expected SHA does not match the pull request's HEAD, you will receive a `422 Unprocessable Entity` status. You can use the "[List commits](https://docs.github.com/rest/reference/repos#list-commits)" endpoint to find the most recent commit SHA. Default: SHA of the pull request's current HEAD ref.
+            public var expectedHeadSha: String?
+
+            public init(expectedHeadSha: String? = nil) {
+                self.expectedHeadSha = expectedHeadSha
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: StringCodingKey.self)
+                try values.encodeIfPresent(expectedHeadSha, forKey: "expected_head_sha")
             }
         }
     }

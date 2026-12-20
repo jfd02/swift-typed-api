@@ -20,8 +20,22 @@ extension Paths.Repos.WithOwner.WithRepo.Issues.WithIssueNumber {
         /// Adds up to 10 assignees to an issue. Users already assigned to an issue are not replaced.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/issues#add-assignees-to-an-issue)
-        public func post(assignees: [String]? = nil) -> Request<OctoKit.Issue, DefaultRequestError> {
-            Request(path: path, method: "POST", body: ["assignees": assignees], id: "issues/add-assignees")
+        public func post(_ body: PostRequest? = nil) -> Request<OctoKit.Issue, DefaultRequestError> {
+            Request(path: path, method: "POST", body: body, id: "issues/add-assignees")
+        }
+
+        public struct PostRequest: Encodable, Sendable {
+            /// Usernames of people to assign this issue to. _NOTE: Only users with push access can add assignees to an issue. Assignees are silently ignored otherwise._
+            public var assignees: [String]?
+
+            public init(assignees: [String]? = nil) {
+                self.assignees = assignees
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: StringCodingKey.self)
+                try values.encodeIfPresent(assignees, forKey: "assignees")
+            }
         }
 
         /// Remove assignees from an issue
@@ -29,8 +43,22 @@ extension Paths.Repos.WithOwner.WithRepo.Issues.WithIssueNumber {
         /// Removes one or more assignees from an issue.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/issues#remove-assignees-from-an-issue)
-        public func delete(assignees: [String]? = nil) -> Request<OctoKit.Issue, DefaultRequestError> {
-            Request(path: path, method: "DELETE", body: ["assignees": assignees], id: "issues/remove-assignees")
+        public func delete(_ body: DeleteRequest? = nil) -> Request<OctoKit.Issue, DefaultRequestError> {
+            Request(path: path, method: "DELETE", body: body, id: "issues/remove-assignees")
+        }
+
+        public struct DeleteRequest: Encodable, Sendable {
+            /// Usernames of assignees to remove from an issue. _NOTE: Only users with push access can remove assignees from an issue. Assignees are silently ignored otherwise._
+            public var assignees: [String]?
+
+            public init(assignees: [String]? = nil) {
+                self.assignees = assignees
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: StringCodingKey.self)
+                try values.encodeIfPresent(assignees, forKey: "assignees")
+            }
         }
     }
 }

@@ -74,8 +74,8 @@ extension Paths.Orgs.WithOrg.Teams.WithTeamSlug.Memberships {
         /// **Note:** You can also specify a team by `org_id` and `team_id` using the route `PUT /organizations/{org_id}/team/{team_id}/memberships/{username}`.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/teams#add-or-update-team-membership-for-a-user)
-        public func put(role: PutRequest.Role? = nil) -> Request<OctoKit.TeamMembership, PutError> {
-            Request(path: path, method: "PUT", body: PutRequest(role: role), id: "teams/add-or-update-membership-for-user-in-org")
+        public func put(_ body: PutRequest? = nil) -> Request<OctoKit.TeamMembership, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "teams/add-or-update-membership-for-user-in-org")
         }
 
         public enum PutError: RequestError {

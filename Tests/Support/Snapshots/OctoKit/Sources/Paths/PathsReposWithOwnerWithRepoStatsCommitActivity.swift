@@ -20,8 +20,8 @@ extension Paths.Repos.WithOwner.WithRepo.Stats {
         /// Returns the last year of commit activity grouped by week. The `days` array is a group of commits per day, starting on `Sunday`.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#get-the-last-year-of-commit-activity)
-        public var get: Request<[OctoKit.CommitActivity], DefaultRequestError> {
-            Request(path: path, method: "GET", id: "repos/get-commit-activity-stats")
+        public var get: Request<[OctoKit.CommitActivity]?, DefaultRequestError> {
+            Request(path: path, method: "GET", id: "repos/get-commit-activity-stats").ignoringResponseBody(for: [202, 204])
         }
     }
 }

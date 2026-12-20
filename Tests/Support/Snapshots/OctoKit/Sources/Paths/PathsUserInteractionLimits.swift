@@ -20,8 +20,8 @@ extension Paths.User {
         /// Shows which type of GitHub user can interact with your public repositories and when the restriction expires.
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/interactions#get-interaction-restrictions-for-your-public-repositories)
-        public var get: Request<GetResponse, DefaultRequestError> {
-            Request(path: path, method: "GET", id: "interactions/get-restrictions-for-authenticated-user")
+        public var get: Request<GetResponse?, DefaultRequestError> {
+            Request(path: path, method: "GET", id: "interactions/get-restrictions-for-authenticated-user").ignoringResponseBody(for: [204])
         }
 
         public struct GetResponse: Decodable, Sendable {

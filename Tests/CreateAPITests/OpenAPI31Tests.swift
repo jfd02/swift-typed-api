@@ -1025,7 +1025,8 @@ final class OpenAPI31GenerationTests: XCTestCase {
         let output = try generator.paths()
         let pathFile = try XCTUnwrap(output.files.first { $0.name == "CreateItem" })
 
-        XCTAssertTrue(pathFile.contents.contains("Request<String, DefaultRequestError>"))
+        XCTAssertTrue(pathFile.contents.contains("Request<String?, DefaultRequestError>"))
+        XCTAssertTrue(pathFile.contents.contains(".ignoringResponseBody(for: [202])"))
         XCTAssertFalse(pathFile.contents.contains("CreateItemResponse"))
     }
 

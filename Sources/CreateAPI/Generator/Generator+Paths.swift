@@ -524,7 +524,7 @@ extension Generator {
             let requestBody = try makeRequestBodyType(for: request, method: task.method, nestedTypeName: task.makeNestedTypeName("Request"), context: context)
             if requestBody.type.rawValue == "Void" {
                 // Do nothing
-            } else if options.paths.inlineSimpleRequests,
+            } else if options.paths.inlineSimpleRequests, !requestBody.isOptional,
                       let entity = (requestBody.nested as? EntityDeclaration),
                       entity.properties.count == 1,
                       !entity.isForm,
@@ -543,17 +543,18 @@ extension Generator {
                 parameters.append("_ body: \(requestBody.type)\(requestBody.isOptional ? "? = nil" : "")")
                 if let entity = (requestBody.nested as? EntityDeclaration), entity.isForm {
                     call.append("body: \(templates.asURLEncodedBody(name: "body", requestBody.isOptional))")
-                    call.append("headers: [\"Content-Type\": \"application/x-www-form-urlencoded\"]")
                 } else {
                     call.append("body: body")
-                    if requestBody.type.rawValue == "String", let media = requestBody.mediaType,
-                       media.rawValue != OpenAPI.ContentType.json.rawValue {
-                        // A wildcard accepts text but is not a concrete Content-Type.
-                        let type = media.rawValue.contains("*") ? "text/plain" : media.rawValue
-                        call.append("headers: [\"Content-Type\": \(templates.stringLiteral(type))]")
-                    }
                 }
                 if let value = requestBody.nested { nested.append(value) }
+            }
+            if requestBody.type.rawValue != "Void", let media = requestBody.mediaType,
+               media.rawValue != OpenAPI.ContentType.json.rawValue,
+               requestBody.type.rawValue == "String" || media.isJSONMediaType || media.typeAndSubtype == OpenAPI.ContentType.form.typeAndSubtype {
+                // A wildcard accepts text but is not a concrete Content-Type.
+                let type = media.rawValue.contains("*") ? "text/plain" : media.rawValue
+                let condition = requestBody.isOptional ? "body == nil ? nil : " : ""
+                call.append("headers: \(condition)[\"Content-Type\": \(templates.stringLiteral(type))]")
             }
         }
 
@@ -565,7 +566,8 @@ extension Generator {
         }
 
         // Finally, generate the output
-        let contents = "Request(\(call.joined(separator: ", ")))"
+        let suffix = typedResponse.emptyStatuses.map { ".ignoringResponseBody(for: \($0))" } ?? ""
+        let contents = "Request(\(call.joined(separator: ", ")))\(suffix)"
 
         var output = templates.comments(for: .init(task.operation), name: "")
         let methodName = style == .operations ? makePropertyName(task.operationId).rawValue : task.method
@@ -576,9 +578,10 @@ extension Generator {
         // is kept.
         let hasErrorEnum = !typedResponse.errorCases.isEmpty || options.paths.errorCodeProperty != nil
         let errorType = hasErrorEnum ? typedResponse.errorEnumName : "DefaultRequestError"
-        let returnType = "\(prefix)Request<\(response.type), \(errorType)>"
+        let successType = response.type.rawValue + (typedResponse.emptyStatuses == nil ? "" : "?")
+        let returnType = "\(prefix)Request<\(successType), \(errorType)>"
         if let withoutBody {
-            let empty = "Request(\(withoutBody.call.joined(separator: ", ")))"
+            let empty = "Request(\(withoutBody.call.joined(separator: ", ")))\(suffix)"
             output += templates.method(name: methodName, parameters: withoutBody.parameters, returning: returnType, contents: empty, isStatic: style == .operations)
             output += "\n\n"
         }
@@ -808,6 +811,7 @@ extension Generator {
 
     private struct TypedResponse {
         var successType: BodyType
+        var emptyStatuses: String?
         var errorEnumName: String
         var errorCases: [ErrorEnumCase]
     }
@@ -823,6 +827,7 @@ extension Generator {
         context.isEncodableNeeded = false
 
         var successType = BodyType("Void")
+        var emptyStatuses: String?
         var errorCases: [ErrorEnumCase] = []
 
         let successCandidates = try task.operation.successfulResponses.map { statusCode, responseRef in
@@ -853,6 +858,16 @@ extension Generator {
         let bodyCandidates = successCandidates.filter { $0.body.type.rawValue != "Void" }
         if let first = bodyCandidates.first {
             successType = first.body
+            let empty = successCandidates.filter { $0.body.type.rawValue == "Void" }
+            if !empty.isEmpty {
+                // Explicit statuses take precedence over a bodyless 2XX range.
+                if empty.contains(where: { $0.statusCode.value == .range(.success) }) {
+                    let populated = bodyCandidates.map { statusCodeLabel($0.statusCode) }.joined(separator: ", ")
+                    emptyStatuses = "Set(200..<300).subtracting([\(populated)])"
+                } else {
+                    emptyStatuses = "[" + empty.map { statusCodeLabel($0.statusCode) }.joined(separator: ", ") + "]"
+                }
+            }
             let incompatible = bodyCandidates.dropFirst().first {
                 $0.body.type.rawValue != first.body.type.rawValue ||
                 $0.body.isOptional != first.body.isOptional ||
@@ -879,7 +894,7 @@ extension Generator {
         }
 
         let errorEnumName = task.makeNestedTypeName("Error").rawValue
-        return TypedResponse(successType: successType, errorEnumName: errorEnumName, errorCases: errorCases)
+        return TypedResponse(successType: successType, emptyStatuses: emptyStatuses, errorEnumName: errorEnumName, errorCases: errorCases)
     }
 
     private func overriddenResponseType(
@@ -929,35 +944,40 @@ extension Generator {
         }
 
         // Resolve the body type for this error response
-        var bodyType: String? = nil
-        var nested: Declaration? = nil
+        var responseBody: BodyType?
         if !response.content.isEmpty {
             let typeName = task.makeNestedTypeName("\(caseName.trimmingCharacters(in: CharacterSet(charactersIn: "`")).capitalizingFirstLetter())Body")
             let body = try makeBodyType(for: response.content, nestedTypeName: typeName, context: context)
             if body.type.rawValue != "Void" {
-                bodyType = body.type.rawValue
-                nested = body.nested
+                responseBody = body
             }
         }
 
+        let media = responseBody?.mediaType
+        let encoding: ErrorEnumCase.BodyEncoding
+        switch responseBody?.type.rawValue {
+        case "Data" where media?.isJSONMediaType != true: encoding = .binary
+        case "String" where media?.isJSONMediaType == false: encoding = .text
+        default: encoding = .json
+        }
         return ErrorEnumCase(
             name: caseName,
             statusCode: caseStatusCode,
-            bodyType: bodyType,
+            bodyType: responseBody?.type.rawValue,
+            bodyEncoding: encoding,
             isDefault: isDefault,
             isRange: isRange,
-            nested: nested,
-            codes: bodyType == nil ? nil : errorCodes(for: response.content)
+            nested: responseBody?.nested,
+            codes: media.flatMap { errorCodes(for: response.content, media: $0) }
         )
     }
 
     /// The codes an error response's JSON body can carry in
     /// `paths.errorCodeProperty`, read from its schema, or `nil` when the
     /// option is off or the schema leaves any code possible.
-    private func errorCodes(for content: OpenAPI.Content.Map) -> [String]? {
+    private func errorCodes(for content: OpenAPI.Content.Map, media: OpenAPI.ContentType) -> [String]? {
         guard let property = options.paths.errorCodeProperty,
-              let json = content.first(where: { $0.key.typeAndSubtype == OpenAPI.ContentType.json.typeAndSubtype })?.value,
-              let schema = json.schema else {
+              media.isJSONMediaType, let schema = content[media]?.schema else {
             return nil
         }
         switch schema {
@@ -1117,14 +1137,10 @@ extension Generator {
             return nil
         }
 
-        let structuredRequestBodySupportedTypes: [OpenAPI.ContentType] = [
-            .json,
-            .jsonapi,
-            .other("application/scim+json"),
-            .other("application/json"),
-            .form
-        ]
-        if let (content, contentType) = firstContent(for: structuredRequestBodySupportedTypes) {
+        // Keep JSON Patch as raw data until patch operations are supported.
+        let jsonTypes = content.keys.filter { $0.isJSONMediaType && $0.typeAndSubtype != "application/json-patch+json" }
+        let structuredTypes: [OpenAPI.ContentType] = [.json, .jsonapi, .other("application/scim+json")] + jsonTypes + [.form]
+        if let (content, contentType) = firstContent(for: structuredTypes) {
             let schema: JSONSchema
             switch content.schema {
             case .a(let reference):
@@ -1132,11 +1148,11 @@ extension Generator {
             case .b(let value):
                 switch value.value {
                 case .boolean:
-                    return BodyType("Bool")
+                    return BodyType("Bool", mediaType: contentType)
                 case .number(let info, _):
-                    return BodyType(type: numberType(for: info.format).name)
+                    return BodyType(type: numberType(for: info.format).name, mediaType: contentType)
                 case .integer(let info, _):
-                    return BodyType(type: integerType(for: info.format).name)
+                    return BodyType(type: integerType(for: info.format).name, mediaType: contentType)
                 case .string(let info, _):
                     return BodyType(type: stringType(for: info.format).name, mediaType: contentType)
                 default: schema = value
@@ -1145,12 +1161,13 @@ extension Generator {
                 return BodyType("String", mediaType: contentType)
             }
             var context = context
-            if contentType == .form {
+            let isForm = contentType.typeAndSubtype == OpenAPI.ContentType.form.typeAndSubtype
+            if isForm {
                 setNeedsQuery()
                 context.isFormEncoding = true
             }
             let property = try makeProperty(key: nestedTypeName.rawValue, schema: schema, isRequired: true, in: context)
-            if contentType != .form {
+            if !isForm {
                 setNeedsEncodable(for: property.type)
             }
             return BodyType(type: property.type.name, nested: property.nested, mediaType: contentType)
@@ -1219,4 +1236,11 @@ extension Generator {
 
 private protocol Job {
     var filename: String { get }
+}
+
+private extension OpenAPI.ContentType {
+    var isJSONMediaType: Bool {
+        let mime = typeAndSubtype.lowercased()
+        return mime == "application/json" || mime.hasSuffix("+json")
+    }
 }

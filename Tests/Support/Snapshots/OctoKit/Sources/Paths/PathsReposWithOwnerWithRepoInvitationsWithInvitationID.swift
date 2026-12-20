@@ -18,8 +18,8 @@ extension Paths.Repos.WithOwner.WithRepo.Invitations {
         /// Update a repository invitation
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#update-a-repository-invitation)
-        public func patch(permissions: PatchRequest.Permissions? = nil) -> Request<OctoKit.RepositoryInvitation, DefaultRequestError> {
-            Request(path: path, method: "PATCH", body: PatchRequest(permissions: permissions), id: "repos/update-invitation")
+        public func patch(_ body: PatchRequest? = nil) -> Request<OctoKit.RepositoryInvitation, DefaultRequestError> {
+            Request(path: path, method: "PATCH", body: body, id: "repos/update-invitation")
         }
 
         public struct PatchRequest: Encodable, Sendable {

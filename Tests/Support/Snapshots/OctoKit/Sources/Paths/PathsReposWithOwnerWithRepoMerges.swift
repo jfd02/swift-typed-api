@@ -18,8 +18,8 @@ extension Paths.Repos.WithOwner.WithRepo {
         /// Merge a branch
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/repos#merge-a-branch)
-        public func post(_ body: PostRequest) -> Request<OctoKit.Commit, PostError> {
-            Request(path: path, method: "POST", body: body, id: "repos/merge")
+        public func post(_ body: PostRequest) -> Request<OctoKit.Commit?, PostError> {
+            Request(path: path, method: "POST", body: body, id: "repos/merge").ignoringResponseBody(for: [204])
         }
 
         public enum PostError: RequestError {

@@ -26,7 +26,7 @@ public struct PackageDeclaration: Decodable {
     
     public static let typedAPI = PackageDeclaration(url: URL(string: "https://github.com/jfd02/swift-typed-api")!,
                                                     products: ["TypedAPI"],
-                                                    requirement: .commit(hash: "ca78b3aaa136d7ad19f7225b13e9051235d919cd"))
+                                                    requirement: .commit(hash: "9b161367166c538fefb3c0c0ff3d5c7ab3528284"))
     
     public static let httpHeaders = PackageDeclaration(url: URL(string: "https://github.com/CreateAPI/HTTPHeaders")!,
                                                        products: ["HTTPHeaders"],

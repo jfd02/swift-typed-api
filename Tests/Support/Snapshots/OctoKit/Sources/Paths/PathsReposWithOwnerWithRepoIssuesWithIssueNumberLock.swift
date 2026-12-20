@@ -22,8 +22,8 @@ extension Paths.Repos.WithOwner.WithRepo.Issues.WithIssueNumber {
         /// Note that, if you choose not to pass any parameters, you'll need to set `Content-Length` to zero when calling out to this endpoint. For more information, see "[HTTP verbs](https://docs.github.com/rest/overview/resources-in-the-rest-api#http-verbs)."
         ///
         /// [API method documentation](https://docs.github.com/rest/reference/issues#lock-an-issue)
-        public func put(lockReason: PutRequest.LockReason? = nil) -> Request<Void, PutError> {
-            Request(path: path, method: "PUT", body: PutRequest(lockReason: lockReason), id: "issues/lock")
+        public func put(_ body: PutRequest? = nil) -> Request<Void, PutError> {
+            Request(path: path, method: "PUT", body: body, id: "issues/lock")
         }
 
         public enum PutError: RequestError {

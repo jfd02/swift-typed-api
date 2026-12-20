@@ -13,8 +13,8 @@ extension Paths {
         /// Path: `/pets`
         public let path: String
 
-        public func post(_ body: multiple_success_responses.Pet) -> Request<multiple_success_responses.Pet, PostError> {
-            Request(path: path, method: "POST", body: body, id: "createPet")
+        public func post(_ body: multiple_success_responses.Pet) -> Request<multiple_success_responses.Pet?, PostError> {
+            Request(path: path, method: "POST", body: body, id: "createPet").ignoringResponseBody(for: [204])
         }
 
         public enum PostError: RequestError {
